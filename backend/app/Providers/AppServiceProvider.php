@@ -151,6 +151,9 @@ class AppServiceProvider extends ServiceProvider
         // Reset form / link जाँच: token अंदाज़ा लगाने (brute force) से बचाव
         RateLimiter::for('password-reset', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
 
+        // Team invite link (देखना / accept): token अंदाज़ा लगाने से बचाव
+        RateLimiter::for('invitation', fn (Request $request) => Limit::perMinute(20)->by($request->ip()));
+
         RateLimiter::for('verification-notification', fn (Request $request) => Limit::perMinute(6)
             ->by($request->user()?->id ?: $request->ip()));
     }

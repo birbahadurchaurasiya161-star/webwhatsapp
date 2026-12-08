@@ -4,6 +4,7 @@ namespace App\Http\Requests\Tenant;
 
 use App\Enums\OptInStatus;
 use App\Models\Contact;
+use App\Rules\ActiveTenantMember;
 use App\Support\PhoneNumber;
 use App\Support\Tenancy\CurrentTenant;
 use App\Support\Tenancy\TenantRule;
@@ -69,6 +70,8 @@ class ContactRequest extends FormRequest
             'opt_in_status' => ['sometimes', Rule::enum(OptInStatus::class)],
             'source' => ['nullable', 'string', 'max:30'],
             'custom_attributes' => ['nullable', 'array', 'max:50'],
+            // Owner (team member ULID) — दूसरे business का user या inactive member नहीं
+            'owner_id' => ['sometimes', 'nullable', 'string', new ActiveTenantMember],
         ];
     }
 

@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\Admin\TenantController as AdminTenantController;
 use App\Http\Controllers\Api\V1\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\V1\ApiInfoController;
 use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
+use App\Http\Controllers\Api\V1\Auth\InvitationController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
@@ -22,7 +23,9 @@ use App\Http\Controllers\Api\V1\Tenant\IntegrationController;
 use App\Http\Controllers\Api\V1\Tenant\LeadController;
 use App\Http\Controllers\Api\V1\Tenant\LeadNoteController;
 use App\Http\Controllers\Api\V1\Tenant\LeadSourceController;
+use App\Http\Controllers\Api\V1\Tenant\RoleController;
 use App\Http\Controllers\Api\V1\Tenant\TaskController;
+use App\Http\Controllers\Api\V1\Tenant\TeamController;
 use App\Http\Controllers\Api\V1\Tenant\WhatsappAccountController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use Illuminate\Support\Facades\Route;
@@ -91,6 +94,14 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     });
 
     /*
+    | Team invite link — public (guest या login दोनों); token hash से, rate limited
+    */
+    Route::middleware('throttle:invitation')->group(function () {
+        Route::get('/invitations/{token}', [InvitationController::class, 'show'])->name('invitations.show');
+        Route::post('/invitations/{token}/accept', [InvitationController::class, 'accept'])->name('invitations.accept');
+    });
+
+    /*
     | Workspaces — login + verified email ज़रूरी
     */
     Route::middleware(['auth:sanctum', 'verified'])->group(function () {
@@ -135,6 +146,20 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
             // Tasks & follow-ups (Step 17)
             Route::apiResource('tasks', TaskController::class);
+
+            // Team Management — members, invites, custom roles (हर action पर permission + owner/self/escalation guard)
+            Route::prefix('team')->name('team.')->group(function () {
+                Route::get('/', [TeamController::class, 'index'])->name('index');
+                Route::patch('/members/{user}', [TeamController::class, 'update'])->name('members.update');
+                Route::delete('/members/{user}', [TeamController::class, 'destroy'])->name('members.destroy');
+                Route::post('/invitations', [TeamController::class, 'invite'])->middleware('throttle:30,1')->name('invitations.store');
+                Route::post('/invitations/{invitation}/resend', [TeamController::class, 'resend'])->middleware('throttle:30,1')->name('invitations.resend');
+                Route::delete('/invitations/{invitation}', [TeamController::class, 'cancel'])->name('invitations.destroy');
+                Route::get('/roles', [RoleController::class, 'index'])->name('roles.index');
+                Route::post('/roles', [RoleController::class, 'store'])->name('roles.store');
+                Route::put('/roles/{role}', [RoleController::class, 'update'])->whereNumber('role')->name('roles.update');
+                Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->whereNumber('role')->name('roles.destroy');
+            });
             Route::apiResource('whatsapp-accounts', WhatsappAccountController::class)->only(['index', 'show']);
             Route::apiResource('conversations', ConversationController::class)->only(['index', 'show']);
             Route::apiResource('integrations', IntegrationController::class)->only(['index', 'show']);

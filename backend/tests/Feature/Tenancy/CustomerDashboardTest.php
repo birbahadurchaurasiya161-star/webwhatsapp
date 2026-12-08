@@ -146,7 +146,7 @@ it('limits an agent to their own conversations and hides agent performance', fun
     expect($data['conversations'])->toMatchArray(['scope' => 'assigned', 'value' => 2, 'unassigned' => null])
         ->and($data['agents'])->toBeNull()
         ->and($data['access'])->toBe(['leads' => true, 'conversations' => 'assigned', 'reports' => false, 'tasks' => true])
-        ->and($data['leads']['total'])->toBe(7);
+        ->and($data['leads']['total'])->toBe(2);   // leads.view_all नहीं → सिर्फ़ उसे assign हुई 2 leads
 });
 
 it('never includes another business\'s data', function () {

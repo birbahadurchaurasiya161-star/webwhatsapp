@@ -9,6 +9,7 @@ use App\Http\Requests\Tenant\ContactRequest;
 use App\Http\Resources\Tenant\ContactActivityResource;
 use App\Http\Resources\Tenant\ContactResource;
 use App\Models\Contact;
+use App\Models\User;
 use App\Services\Contacts\ContactExporter;
 use App\Services\Contacts\ContactImporter;
 use App\Services\Contacts\ContactService;
@@ -35,11 +36,11 @@ class ContactController extends Controller
     {
         Gate::authorize('viewAny', Contact::class);
 
-        $contacts = $request->contacts()->paginate($request->perPage())->withQueryString();
+        $contacts = $request->contacts()->with('owner:id,ulid,name')->paginate($request->perPage())->withQueryString();
 
         // UI को पता रहे कौन-से buttons दिखाने हैं (असली जाँच हर endpoint पर फिर से होती है)
         $user = $request->user();
-        $abilities = collect(['create', 'update', 'delete', 'import', 'export'])
+        $abilities = collect(['create', 'update', 'delete', 'import', 'export', 'assign', 'view_all'])
             ->mapWithKeys(fn (string $a) => [$a => $permissions->has($user, "contacts.{$a}")]);
 
         return ContactResource::collection($contacts)->additional(['meta' => ['abilities' => $abilities]]);
@@ -49,12 +50,14 @@ class ContactController extends Controller
     {
         Gate::authorize('create', Contact::class);
 
+        $data = $this->attributes($request, null);
+
         $contact = $this->contacts->create([
             'source' => 'manual',
-            ...$request->validated(),
+            ...$data,
         ], $request->user());
 
-        return (new ContactResource($contact->refresh()))->response()->setStatusCode(201);
+        return (new ContactResource($contact->refresh()->load('owner')))->response()->setStatusCode(201);
     }
 
     public function show(Contact $contact): ContactResource
@@ -68,7 +71,7 @@ class ContactController extends Controller
     {
         Gate::authorize('update', $contact);
 
-        $this->contacts->update($contact, $request->validated(), $request->user());
+        $this->contacts->update($contact, $this->attributes($request, $contact), $request->user());
 
         return new ContactResource($contact->refresh()->load('owner')->loadCount(['leads', 'conversations']));
     }
@@ -115,5 +118,43 @@ class ContactController extends Controller
         return ContactActivityResource::collection(
             $contact->activities()->with('user:id,ulid,name')->paginate($perPage)
         );
+    }
+
+    /**
+     * Validated data → DB columns (owner_id ULID → owner_user_id)।
+     *
+     * @return array<string, mixed>
+     */
+    private function attributes(ContactRequest $request, ?Contact $contact): array
+    {
+        $data = $request->validated();
+
+        if (array_key_exists('owner_id', $data)) {
+            $ownerId = $data['owner_id'] ? User::query()->where('ulid', $data['owner_id'])->value('id') : null;
+            $this->authorizeAssignment($request->user(), $contact, $ownerId);
+            $data['owner_user_id'] = $ownerId;
+        }
+        unset($data['owner_id']);
+
+        return $data;
+    }
+
+    /**
+     * खुद को owner बनाना / खुद को हटाना — update permission काफ़ी।
+     * किसी दूसरे member को owner बनाना (या उससे छीनना) → contacts.assign चाहिए।
+     */
+    private function authorizeAssignment(User $user, ?Contact $contact, ?int $ownerId): void
+    {
+        $current = $contact ? $contact->owner_user_id : $user->getKey();   // नया contact: default owner = बनाने वाला
+        if ($ownerId === $current) {
+            return;
+        }
+
+        $selfOnly = ($ownerId === null || $ownerId === $user->getKey())
+            && ($current === null || $current === $user->getKey());
+
+        if (! $selfOnly) {
+            Gate::authorize('assign', $contact ?? Contact::class);
+        }
     }
 }

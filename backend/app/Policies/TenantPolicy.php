@@ -2,6 +2,8 @@
 
 namespace App\Policies;
 
+use App\Models\Contact;
+use App\Models\Lead;
 use App\Models\User;
 use App\Support\Tenancy\TenantPermissions;
 use Illuminate\Auth\Access\Response;
@@ -27,5 +29,18 @@ abstract class TenantPolicy
         return $this->permissions->has($user, $permission)
             ? Response::allow()
             : Response::deny('You do not have permission to perform this action.');
+    }
+
+    /**
+     * check() + data visibility: user को यह record दिखता ही नहीं (view_all नहीं, अपना भी नहीं) → 404।
+     * "record है पर आपका नहीं" भी नहीं बताते — दूसरे tenant वाले record जैसा ही बर्ताव।
+     */
+    protected function checkVisible(User $user, string $permission, Lead|Contact $record): Response
+    {
+        if ($record->belongsToCurrentTenant() && ! $record->isVisibleTo($user)) {
+            return Response::denyAsNotFound();
+        }
+
+        return $this->check($user, $permission, $record);
     }
 }

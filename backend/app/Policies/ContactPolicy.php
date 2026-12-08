@@ -16,7 +16,7 @@ class ContactPolicy extends TenantPolicy
 
     public function view(User $user, Contact $record): Response
     {
-        return $this->check($user, 'contacts.view', $record);
+        return $this->checkVisible($user, 'contacts.view', $record);
     }
 
     public function create(User $user): Response
@@ -26,12 +26,18 @@ class ContactPolicy extends TenantPolicy
 
     public function update(User $user, Contact $record): Response
     {
-        return $this->check($user, 'contacts.update', $record);
+        return $this->checkVisible($user, 'contacts.update', $record);
     }
 
     public function delete(User $user, Contact $record): Response
     {
-        return $this->check($user, 'contacts.delete', $record);
+        return $this->checkVisible($user, 'contacts.delete', $record);
+    }
+
+    /** दूसरे member को owner बनाना (खुद के लिए update काफ़ी) */
+    public function assign(User $user, ?Contact $record = null): Response
+    {
+        return $record ? $this->checkVisible($user, 'contacts.assign', $record) : $this->check($user, 'contacts.assign');
     }
 
     public function import(User $user): Response

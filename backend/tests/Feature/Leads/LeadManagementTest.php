@@ -111,26 +111,28 @@ it('logs field changes with old and new values', function () {
 });
 
 it('assigns leads only with permission (agents may take or drop their own)', function () {
-    $lead = leadFor($this->shop);
+    $lead = leadFor($this->shop, ['assigned_user_id' => $this->agent->id]);
 
-    // Agent: दूसरे को assign नहीं
+    // Agent: अपनी lead दूसरे को assign नहीं कर सकता
     freshBrowser();
     $this->actingAs($this->agent, 'web')->postJson("/api/v1/leads/{$lead->ulid}/assign", ['user_id' => $this->agent2->ulid])->assertForbidden();
-    // खुद को ले सकता है, और छोड़ सकता है
+    // खुद को दोबारा (no-op) और छोड़ना — ठीक
     $this->postJson("/api/v1/leads/{$lead->ulid}/assign", ['user_id' => $this->agent->ulid])->assertOk()->assertJsonPath('data.assigned_user.name', $this->agent->name);
     $this->postJson("/api/v1/leads/{$lead->ulid}/assign", ['user_id' => null])->assertOk()->assertJsonPath('data.assigned_user', null);
+    // छोड़ने के बाद lead उसे दिखती ही नहीं (leads.view_all नहीं) → 404
+    $this->postJson("/api/v1/leads/{$lead->ulid}/assign", ['user_id' => $this->agent->ulid])->assertNotFound();
 
     // Owner: किसी भी member को; दूसरे business के user को नहीं
     freshBrowser();
     $this->actingAs($this->owner, 'web')->postJson("/api/v1/leads/{$lead->ulid}/assign", ['user_id' => $this->agent2->ulid])->assertOk();
     $this->postJson("/api/v1/leads/{$lead->ulid}/assign", ['user_id' => $this->other->ulid])->assertUnprocessable()->assertJsonValidationErrors('user_id');
 
-    // Agent अब दूसरे की lead को खुद पर नहीं खींच सकता
+    // Agent दूसरे की lead को खुद पर नहीं खींच सकता (उसे वो दिखती भी नहीं)
     freshBrowser();
-    $this->actingAs($this->agent, 'web')->postJson("/api/v1/leads/{$lead->ulid}/assign", ['user_id' => $this->agent->ulid])->assertForbidden();
+    $this->actingAs($this->agent, 'web')->postJson("/api/v1/leads/{$lead->ulid}/assign", ['user_id' => $this->agent->ulid])->assertNotFound();
 
     expect($lead->fresh()->assigned_user_id)->toBe($this->agent2->id)
-        ->and(LeadActivity::withoutTenantScope()->where('lead_id', $lead->id)->where('type', 'assigned')->count())->toBe(3);
+        ->and(LeadActivity::withoutTenantScope()->where('lead_id', $lead->id)->where('type', 'assigned')->count())->toBe(2);
 });
 
 it('auto-assigns a lead to the agent who creates it', function () {
@@ -143,7 +145,8 @@ it('auto-assigns a lead to the agent who creates it', function () {
 });
 
 it('adds, edits and deletes notes with author rules', function () {
-    $lead = leadFor($this->shop);
+    // agent को assign, agent2 ने बनाई — दोनों को दिखती है
+    $lead = leadFor($this->shop, ['assigned_user_id' => $this->agent->id, 'created_by' => $this->agent2->id]);
 
     $noteId = $this->actingAs($this->agent, 'web')->postJson("/api/v1/leads/{$lead->ulid}/notes", ['body' => 'Called, wants a demo'])
         ->assertCreated()->assertJsonPath('data.is_mine', true)->json('data.id');
@@ -242,7 +245,7 @@ it('blocks every lead endpoint for another business\'s lead', function () {
 });
 
 it('deletes leads only with permission', function () {
-    $lead = leadFor($this->shop);
+    $lead = leadFor($this->shop, ['assigned_user_id' => $this->agent->id]);
 
     freshBrowser();
     $this->actingAs($this->agent, 'web')->deleteJson("/api/v1/leads/{$lead->ulid}")->assertForbidden();

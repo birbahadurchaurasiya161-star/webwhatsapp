@@ -20,7 +20,8 @@ export interface Tenant {
   currency: string
 }
 
-export type RoleSlug = 'owner' | 'admin' | 'manager' | 'agent'
+/** System roles + custom roles (workspace अपने roles बना सकता है — slug कुछ भी) */
+export type RoleSlug = 'owner' | 'admin' | 'manager' | 'agent' | (string & {})
 
 export interface AuthSession {
   user: User

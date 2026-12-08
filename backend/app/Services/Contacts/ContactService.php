@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 class ContactService
 {
     /** इन fields के बदलाव timeline में (old → new) दिखते हैं */
-    public const TRACKED = ['name', 'phone', 'email', 'company', 'address', 'opt_in_status', 'source'];
+    public const TRACKED = ['name', 'phone', 'email', 'company', 'address', 'opt_in_status', 'source', 'owner_user_id'];
 
     /**
      * नया contact। उसी phone का soft-deleted contact हो तो नया बनाने के बजाय उसे restore करते हैं
@@ -32,10 +32,11 @@ class ContactService
                 $trashed->restore();
                 $this->log($trashed, $by, ContactActivityType::Restored, 'Contact restored');
 
-                return $this->update($trashed, $data, $by);
+                return $this->update($trashed, ['owner_user_id' => $by?->getKey() ?? $trashed->owner_user_id, ...$data], $by);
             }
 
-            $contact = Contact::create([...$data, 'owner_user_id' => $by?->getKey()]);
+            // Owner न दिया हो तो बनाने वाला — ताकि "सिर्फ़ अपने contacts" वाला user उसे देख सके
+            $contact = Contact::create(['owner_user_id' => $by?->getKey(), ...$data]);
 
             $this->log($contact, $by, $type, $type === ContactActivityType::Imported
                 ? 'Contact imported from CSV'
@@ -78,7 +79,11 @@ class ContactService
     {
         $changes = [];
         foreach (self::TRACKED as $field) {
-            if ($contact->isDirty($field)) {
+            if ($field === 'owner_user_id' && $contact->isDirty($field)) {
+                // History में user id नहीं, नाम ("Owner: Asha → Ravi")
+                $name = fn (mixed $id) => $id ? User::query()->whereKey($id)->value('name') : null;
+                $changes['owner'] = ['old' => $name($contact->getOriginal($field)), 'new' => $name($contact->getAttribute($field))];
+            } elseif ($contact->isDirty($field)) {
                 $changes[$field] = [
                     'old' => $this->plain($contact->getOriginal($field)),
                     'new' => $this->plain($contact->getAttribute($field)),

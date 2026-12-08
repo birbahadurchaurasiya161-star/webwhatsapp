@@ -91,4 +91,6 @@ function freshBrowser(): void
 {
     app('auth')->forgetGuards();
     app('session')->driver()->flush();
+    // Scoped services (TenantPermissions का per-request cache) — असली app में हर request नया होता है
+    app()->forgetScopedInstances();
 }

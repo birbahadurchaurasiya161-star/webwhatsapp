@@ -6,6 +6,7 @@ import { ImportContactsModal } from '@/components/contacts/ImportContactsModal'
 import { DownloadIcon, PencilIcon, PlusIcon, SearchIcon, SpinnerIcon, TrashIcon, UploadIcon } from '@/components/icons'
 import { Card, EmptyBlock, ErrorBlock, LoadingBlock, Notice, PageHeader, Pagination, StatusBadge } from '@/components/ui/panel'
 import { useApiData } from '@/hooks/useApiData'
+import { useWorkspaceMembers } from '@/hooks/useWorkspaceMembers'
 import { getErrorMessage } from '@/lib/api'
 import { SOURCE_LABELS, sourceLabel } from '@/lib/contacts'
 import { formatDate, pageInfo } from '@/lib/format'
@@ -14,7 +15,7 @@ import { buttonClass, selectClass } from '@/lib/uiStyles'
 import { contactService } from '@/services/contactService'
 import type { Contact, ContactFilters } from '@/types/contact'
 
-const FILTER_KEYS = ['search', 'opt_in_status', 'source', 'has_email', 'created_from', 'created_to', 'sort', 'direction', 'per_page'] as const
+const FILTER_KEYS = ['search', 'opt_in_status', 'source', 'has_email', 'owner', 'created_from', 'created_to', 'sort', 'direction', 'per_page'] as const
 
 type Dialog = { type: 'form'; contact: Contact | null } | { type: 'delete'; contact: Contact } | { type: 'import' } | null
 
@@ -31,11 +32,12 @@ export function ContactsPage() {
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [exporting, setExporting] = useState(false)
   const [showFilters, setShowFilters] = useState(
-    Boolean(filters.opt_in_status || filters.source || filters.has_email || filters.created_from || filters.created_to),
+    Boolean(filters.opt_in_status || filters.source || filters.has_email || filters.owner || filters.created_from || filters.created_to),
   )
 
   const { data, error, loading, reload } = useApiData(() => contactService.list({ ...filters, page }), params.toString())
   const abilities = data?.meta.abilities
+  const members = useWorkspaceMembers()
 
   // Search: टाइप रुकने के 350ms बाद
   useEffect(() => {
@@ -83,7 +85,11 @@ export function ContactsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Contacts"
-        description="Everyone your business talks to on WhatsApp — search, organise, import and export."
+        description={
+          abilities && !abilities.view_all
+            ? 'Showing the contacts you own. Ask an admin for “View all contacts” to see everyone.'
+            : 'Everyone your business talks to on WhatsApp — search, organise, import and export.'
+        }
         actions={
           <>
             {abilities?.import && (
@@ -159,6 +165,18 @@ export function ContactsPage() {
                 <option value="1">Has email</option>
                 <option value="0">No email</option>
               </select>
+              {abilities?.view_all && (
+                <select value={filters.owner} onChange={(e) => update({ owner: e.target.value })} className={selectClass} aria-label="Owner">
+                  <option value="">Any owner</option>
+                  <option value="me">Owned by me</option>
+                  <option value="none">No owner</option>
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <label className="flex items-center gap-2 text-xs text-slate-500">
                 From
                 <input
@@ -232,7 +250,10 @@ export function ContactsPage() {
                         <Link to={`/contacts/${c.id}`} className="block truncate font-medium text-slate-900 hover:text-brand-700">
                           {c.name || 'Unnamed contact'}
                         </Link>
-                        <p className="truncate text-xs text-slate-500">{sourceLabel(c.source)}</p>
+                        <p className="truncate text-xs text-slate-500">
+                          {sourceLabel(c.source)}
+                          {c.owner ? ` · ${c.owner.name}` : ''}
+                        </p>
                       </td>
                       <td className="px-3 py-3 sm:px-5 whitespace-nowrap text-slate-700 tabular-nums">{c.phone}</td>
                       <td className="hidden max-w-56 truncate px-3 py-3 sm:px-5 text-slate-700 lg:table-cell">{c.email ?? '—'}</td>
@@ -296,6 +317,7 @@ export function ContactsPage() {
         <ContactFormModal
           key={dialog.contact?.id ?? 'new'}
           contact={dialog.contact}
+          canAssign={abilities?.assign}
           onClose={() => setDialog(null)}
           onSaved={(saved, created) => {
             setDialog(null)

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Tenant;
 
 use App\Enums\OptInStatus;
 use App\Models\Contact;
+use App\Models\User;
 use App\Support\Tenancy\CurrentTenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,6 +36,7 @@ class ContactIndexRequest extends FormRequest
             'opt_in_status' => ['nullable', Rule::enum(OptInStatus::class)],
             'source' => ['nullable', 'string', 'max:30'],
             'has_email' => ['nullable', 'boolean'],
+            'owner' => ['nullable', 'string', 'regex:/^(me|none|[0-9A-HJKMNP-TV-Z]{26})$/i'],
             'created_from' => ['nullable', 'date_format:Y-m-d'],
             'created_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:created_from'],
             'sort' => ['nullable', Rule::in(self::SORTS)],
@@ -51,6 +53,12 @@ class ContactIndexRequest extends FormRequest
         $search = trim((string) ($data['search'] ?? ''));
 
         $query = Contact::query()
+            ->visibleTo($this->user())   // contacts.view_all नहीं → सिर्फ़ अपने (owner) contacts
+            ->when($data['owner'] ?? null, fn (Builder $q, string $who) => match ($who) {
+                'me' => $q->where('owner_user_id', $this->user()->getKey()),
+                'none' => $q->whereNull('owner_user_id'),
+                default => $q->where('owner_user_id', User::query()->where('ulid', $who)->value('id') ?? 0),
+            })
             ->when($search !== '', function (Builder $q) use ($search) {
                 $like = '%'.addcslashes($search, '%_\\').'%';
                 $phone = preg_replace('/[\s\-().]/', '', $search);

@@ -52,7 +52,7 @@ class LeadController extends Controller
         $mine = Lead::query()->where('assigned_user_id', $user->getKey())->whereIn('status', LeadStatus::openValues());
 
         return LeadResource::collection($leads)->additional(['meta' => [
-            'abilities' => collect(['create', 'update', 'delete', 'assign', 'export'])
+            'abilities' => collect(['create', 'update', 'delete', 'assign', 'export', 'view_all'])
                 ->mapWithKeys(fn (string $a) => [$a => $permissions->has($user, "leads.{$a}")])
                 ->put('manage_sources', $permissions->has($user, 'lead_sources.manage'))
                 ->put('view_reports', $permissions->has($user, 'reports.view')),

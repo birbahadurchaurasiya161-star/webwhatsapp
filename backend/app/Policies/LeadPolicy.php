@@ -17,7 +17,7 @@ class LeadPolicy extends TenantPolicy
 
     public function view(User $user, Lead $record): Response
     {
-        return $this->check($user, 'leads.view', $record);
+        return $this->checkVisible($user, 'leads.view', $record);
     }
 
     public function create(User $user): Response
@@ -27,18 +27,18 @@ class LeadPolicy extends TenantPolicy
 
     public function update(User $user, Lead $record): Response
     {
-        return $this->check($user, 'leads.update', $record);
+        return $this->checkVisible($user, 'leads.update', $record);
     }
 
     public function delete(User $user, Lead $record): Response
     {
-        return $this->check($user, 'leads.delete', $record);
+        return $this->checkVisible($user, 'leads.delete', $record);
     }
 
     /** दूसरे member को assign करना (खुद को assign / unassign के लिए update काफ़ी) */
     public function assign(User $user, ?Lead $record = null): Response
     {
-        return $this->check($user, 'leads.assign', $record);
+        return $record ? $this->checkVisible($user, 'leads.assign', $record) : $this->check($user, 'leads.assign');
     }
 
     public function export(User $user): Response
@@ -54,7 +54,7 @@ class LeadPolicy extends TenantPolicy
         }
 
         return $note->user_id === $user->getKey()
-            ? $this->check($user, 'leads.view', $record)
+            ? $this->checkVisible($user, 'leads.view', $record)
             : Response::deny('You can only edit your own notes.');
     }
 
@@ -65,7 +65,7 @@ class LeadPolicy extends TenantPolicy
         }
 
         return $note->user_id === $user->getKey()
-            ? $this->check($user, 'leads.view', $record)
-            : $this->check($user, 'leads.delete', $record);
+            ? $this->checkVisible($user, 'leads.view', $record)
+            : $this->checkVisible($user, 'leads.delete', $record);
     }
 }

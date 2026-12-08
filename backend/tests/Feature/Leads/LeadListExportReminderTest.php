@@ -57,16 +57,24 @@ it('filters by status, assignee and follow-up, with status counts and my follow-
 
     expect($names('status=contacted,interested'))->toBe(['Overdue Om', 'Today Tara'])
         ->and($names('assigned_to=me'))->toBe(['Overdue Om', 'Today Tara'])
-        ->and($names('assigned_to=unassigned'))->toBe(['Done Dev', 'Later Lal'])
+        ->and($names('assigned_to=unassigned'))->toBe([])           // agent (leads.view_all नहीं) को unassigned leads दिखती ही नहीं
         ->and($names('assigned_to='.$this->other->ulid))->toBe([])
         ->and($names('follow_up=overdue'))->toBe(['Overdue Om'])      // बंद (converted) lead overdue नहीं
         ->and($names('follow_up=today'))->toBe(['Today Tara'])
-        ->and($names('follow_up=upcoming'))->toBe(['Later Lal']);
+        ->and($names('follow_up=upcoming'))->toBe([]);
 
     $meta = $this->getJson('/api/v1/leads?status=new&search=a')->json('meta');
-    expect($meta['status_counts'])->toMatchArray(['contacted' => 1, 'interested' => 1, 'qualified' => 1, 'converted' => 1, 'new' => 0])
+    expect($meta['status_counts'])->toMatchArray(['contacted' => 1, 'interested' => 1, 'qualified' => 0, 'converted' => 0, 'new' => 0])
         ->and($meta['follow_ups'])->toBe(['overdue' => 1, 'today' => 1])
-        ->and($meta['abilities'])->toMatchArray(['create' => true, 'assign' => false, 'export' => false, 'delete' => false]);
+        ->and($meta['abilities'])->toMatchArray(['create' => true, 'assign' => false, 'export' => false, 'delete' => false, 'view_all' => false]);
+
+    // Owner (leads.view_all) सब देखता है
+    freshBrowser();
+    $this->actingAs($this->owner, 'web');
+    expect($names('assigned_to=unassigned'))->toBe(['Done Dev', 'Later Lal'])
+        ->and($names('follow_up=upcoming'))->toBe(['Later Lal']);
+    freshBrowser();
+    $this->actingAs($this->agent, 'web');
 
     $this->getJson('/api/v1/leads?status=won&sort=hack&follow_up=soon')->assertUnprocessable()
         ->assertJsonValidationErrors(['status', 'sort', 'follow_up']);

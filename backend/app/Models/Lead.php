@@ -5,8 +5,10 @@ namespace App\Models;
 use App\Enums\LeadStatus;
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\HasPublicUlid;
+use App\Support\Tenancy\TenantPermissions;
 use Database\Factories\LeadFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -115,5 +117,26 @@ class Lead extends Model
     public function reminderRecipient(): ?User
     {
         return $this->assignedUser ?? $this->creator;
+    }
+
+    /**
+     * Data visibility — `leads.view_all` नहीं तो user सिर्फ़ वही records देखे जो उसे assign हुए या उसने बनाए।
+     * (List, export, dashboard और policies — सब यही नियम इस्तेमाल करते हैं।)
+     */
+    public function scopeVisibleTo(Builder $query, User $user): void
+    {
+        if (! self::seesAll($user)) {
+            $query->where(fn (Builder $w) => $w->where('assigned_user_id', $user->getKey())->orWhere('created_by', $user->getKey()));
+        }
+    }
+
+    public function isVisibleTo(User $user): bool
+    {
+        return self::seesAll($user) || in_array((int) $user->getKey(), [(int) $this->assigned_user_id, (int) $this->created_by], true);
+    }
+
+    public static function seesAll(User $user): bool
+    {
+        return app(TenantPermissions::class)->has($user, 'leads.view_all');
     }
 }

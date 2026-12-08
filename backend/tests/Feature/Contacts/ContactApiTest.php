@@ -177,6 +177,7 @@ it('never exposes another tenant\'s contact or its activities', function () {
 
 it('enforces role permissions (agent cannot delete)', function () {
     $c = contactIn($this->shop);
+    $c->forceFill(['owner_user_id' => $this->agent->id])->save();   // अपना contact — दिखता है, पर delete permission नहीं
 
     $this->actingAs($this->agent, 'web');
     $this->getJson('/api/v1/contacts')->assertOk()->assertJsonPath('meta.abilities.delete', false);

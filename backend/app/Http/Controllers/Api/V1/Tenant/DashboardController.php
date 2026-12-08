@@ -41,6 +41,14 @@ class DashboardController extends Controller
         'whatsapp' => LeadSourceType::Whatsapp,
     ];
 
+    private User $viewer;
+
+    /** @return Builder<Lead> वही leads जो इस user को दिखती हैं (Lead::visibleTo) */
+    private function leads(): Builder
+    {
+        return Lead::query()->visibleTo($this->viewer);
+    }
+
     public function __invoke(DashboardRequest $request, TenantPermissions $permissions): JsonResponse
     {
         /** @var User $user */
@@ -54,6 +62,7 @@ class DashboardController extends Controller
         $previous = [$prevFrom->utc(), $prevTo->utc()];
 
         $canLeads = $permissions->has($user, 'leads.view');
+        $this->viewer = $user;   // lead widgets: leads.view_all नहीं तो सिर्फ़ अपनी leads की गिनती
         $conversationScope = match (true) {
             $permissions->has($user, 'inbox.view_all') => 'all',
             $permissions->has($user, 'inbox.view_assigned') => 'assigned',
@@ -96,27 +105,27 @@ class DashboardController extends Controller
      */
     private function leadStats(array $period, array $previous): array
     {
-        $new = fn (array $range) => Lead::query()->whereBetween('created_at', $range)->count();
-        $converted = fn (array $range) => Lead::query()
+        $new = fn (array $range) => $this->leads()->whereBetween('created_at', $range)->count();
+        $converted = fn (array $range) => $this->leads()
             ->where('status', LeadStatus::Converted->value)
             ->whereBetween('converted_at', $range)
             ->count();
 
         $newNow = $new($period);
         $convertedNow = $converted($period);
-        $byStatus = Lead::query()->toBase()->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status');
+        $byStatus = $this->leads()->toBase()->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status');
 
         return [
-            'total' => Lead::query()->count(),
-            'open' => Lead::query()->whereNotIn('status', [LeadStatus::Converted->value, LeadStatus::Lost->value])->count(),
+            'total' => $this->leads()->count(),
+            'open' => $this->leads()->whereNotIn('status', [LeadStatus::Converted->value, LeadStatus::Lost->value])->count(),
             'by_status' => collect(LeadStatus::values())->mapWithKeys(fn ($s) => [$s => (int) ($byStatus[$s] ?? 0)]),
             'new' => ['value' => $newNow, 'previous' => $new($previous)],
             'converted' => ['value' => $convertedNow, 'previous' => $converted($previous)],
             // इस अवधि में बने leads में से कितने won हुए
             'conversion_rate' => $newNow > 0
-                ? round(Lead::query()->whereBetween('created_at', $period)->where('status', LeadStatus::Converted->value)->count() / $newNow * 100, 1)
+                ? round($this->leads()->whereBetween('created_at', $period)->where('status', LeadStatus::Converted->value)->count() / $newNow * 100, 1)
                 : null,
-            'won_value' => (float) Lead::query()->where('status', LeadStatus::Converted->value)->whereBetween('converted_at', $period)->sum('value'),
+            'won_value' => (float) $this->leads()->where('status', LeadStatus::Converted->value)->whereBetween('converted_at', $period)->sum('value'),
         ];
     }
 
@@ -131,7 +140,7 @@ class DashboardController extends Controller
         $types = LeadSource::query()->pluck('type', 'id');
 
         $countByType = function (array $range) use ($types): array {
-            $bySource = Lead::query()->toBase()
+            $bySource = $this->leads()->toBase()
                 ->whereBetween('created_at', $range)
                 ->selectRaw('lead_source_id, count(*) as c')
                 ->groupBy('lead_source_id')
@@ -170,9 +179,9 @@ class DashboardController extends Controller
         $bucket = $from->diffInDays($to) + 1 > 62 ? 'week' : 'day';
         $key = fn (CarbonImmutable $d) => $bucket === 'week' ? $d->startOfWeek()->toDateString() : $d->toDateString();
 
-        $created = Lead::query()->whereBetween('created_at', [$from->utc(), $to->utc()])->pluck('created_at')
+        $created = $this->leads()->whereBetween('created_at', [$from->utc(), $to->utc()])->pluck('created_at')
             ->countBy(fn ($at) => $key(CarbonImmutable::instance($at)->setTimezone($tz)));
-        $won = Lead::query()->where('status', LeadStatus::Converted->value)->whereBetween('converted_at', [$from->utc(), $to->utc()])->pluck('converted_at')
+        $won = $this->leads()->where('status', LeadStatus::Converted->value)->whereBetween('converted_at', [$from->utc(), $to->utc()])->pluck('converted_at')
             ->countBy(fn ($at) => $key(CarbonImmutable::instance($at)->setTimezone($tz)));
 
         $points = [];

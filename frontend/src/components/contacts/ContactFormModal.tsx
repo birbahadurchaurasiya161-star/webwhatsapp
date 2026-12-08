@@ -5,6 +5,7 @@ import { Modal, Notice } from '@/components/ui/panel'
 import { getErrorMessage, getValidationErrors } from '@/lib/api'
 import { inputClass } from '@/lib/formStyles'
 import { buttonClass, selectClass } from '@/lib/uiStyles'
+import { useWorkspaceMembers } from '@/hooks/useWorkspaceMembers'
 import { contactService } from '@/services/contactService'
 import type { Contact, ContactInput } from '@/types/contact'
 
@@ -31,10 +32,13 @@ function validate(v: ContactInput): Errors {
  */
 export function ContactFormModal({
   contact,
+  canAssign = false,
   onClose,
   onSaved,
 }: {
   contact: Contact | null
+  /** contacts.assign — किसी भी member को owner बना सकता है (नहीं तो owner = बनाने वाला) */
+  canAssign?: boolean
   onClose: () => void
   onSaved: (contact: Contact, created: boolean) => void
 }) {
@@ -46,6 +50,8 @@ export function ContactFormModal({
     address: contact?.address ?? '',
     opt_in_status: contact?.opt_in_status ?? 'unknown',
   })
+  const members = useWorkspaceMembers()
+  const [ownerId, setOwnerId] = useState<string>(contact ? (contact.owner?.id ?? '') : 'me')
   const [errors, setErrors] = useState<Errors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -64,7 +70,9 @@ export function ContactFormModal({
 
     setSaving(true)
     try {
-      const payload = { ...values, email: values.email.trim() || '', company: values.company.trim(), address: values.address.trim() }
+      const payload: ContactInput = { ...values, email: values.email.trim() || '', company: values.company.trim(), address: values.address.trim() }
+      // Owner सिर्फ़ तब भेजो जब user assign कर सकता है ('me' = default, बनाने वाला)
+      if (canAssign && ownerId !== 'me') payload.owner_id = ownerId || null
       const saved = contact ? await contactService.update(contact.id, payload) : await contactService.create(payload)
       onSaved(saved, !contact)
     } catch (e) {
@@ -76,7 +84,7 @@ export function ContactFormModal({
     }
   }
 
-  const field = (key: keyof ContactInput) => ({
+  const field = (key: Exclude<keyof ContactInput, 'owner_id'>) => ({
     id: `contact-${key}`,
     value: values[key],
     'aria-invalid': Boolean(errors[key]),
@@ -120,6 +128,26 @@ export function ContactFormModal({
             <option value="opted_out">Opted out</option>
           </select>
         </FormField>
+
+        {canAssign && (
+          <FormField
+            id="contact-owner"
+            label="Owner"
+            error={(errors as Record<string, string | undefined>).owner_id}
+            hint="Members without “View all contacts” only see contacts they own."
+          >
+            <select id="contact-owner" value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className={`${selectClass} w-full`}>
+              {!contact && <option value="me">Me (default)</option>}
+              <option value="">No owner</option>
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+              {contact?.owner && !members.some((m) => m.id === contact.owner?.id) && <option value={contact.owner.id}>{contact.owner.name}</option>}
+            </select>
+          </FormField>
+        )}
 
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
           <button type="button" onClick={onClose} className={buttonClass('secondary')}>

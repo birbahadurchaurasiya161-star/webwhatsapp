@@ -27,6 +27,8 @@ export interface ContactAbilities {
   delete: boolean
   import: boolean
   export: boolean
+  assign: boolean
+  view_all: boolean
 }
 
 export interface PageMeta {
@@ -48,6 +50,7 @@ export interface ContactFilters {
   opt_in_status?: string
   source?: string
   has_email?: string
+  owner?: string
   created_from?: string
   created_to?: string
   sort?: string
@@ -63,6 +66,8 @@ export interface ContactInput {
   company: string
   address: string
   opt_in_status: OptInStatus
+  /** Owner (team member ULID); null = कोई नहीं */
+  owner_id?: string | null
 }
 
 export type ContactActivityType = 'created' | 'updated' | 'deleted' | 'restored' | 'imported' | 'lead_converted'

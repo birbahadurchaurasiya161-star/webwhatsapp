@@ -265,6 +265,10 @@ it('never exposes WhatsApp tokens or integration credentials', function () {
 */
 
 it('limits an agent to what the agent role allows', function () {
+    // Agent को सिर्फ़ अपने records दिखते हैं — ये उसे assign हैं, फिर भी delete की permission नहीं
+    Contact::withoutTenantScope()->where('ulid', $this->a['contacts'])->update(['owner_user_id' => $this->amit->id]);
+    Lead::withoutTenantScope()->where('ulid', $this->a['leads'])->update(['assigned_user_id' => $this->amit->id]);
+
     $this->actingAs($this->amit, 'web');
 
     $this->getJson('/api/v1/contacts')->assertOk();

@@ -5,8 +5,10 @@ namespace App\Models;
 use App\Enums\OptInStatus;
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\HasPublicUlid;
+use App\Support\Tenancy\TenantPermissions;
 use Database\Factories\ContactFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -84,5 +86,26 @@ class Contact extends Model
     public function canReceiveMarketing(): bool
     {
         return $this->opt_in_status === OptInStatus::OptedIn;
+    }
+
+    /**
+     * Data visibility — `contacts.view_all` नहीं तो user सिर्फ़ वही records देखे जिनका वह owner है।
+     * (List, export, dashboard और policies — सब यही नियम इस्तेमाल करते हैं।)
+     */
+    public function scopeVisibleTo(Builder $query, User $user): void
+    {
+        if (! self::seesAll($user)) {
+            $query->where(fn (Builder $w) => $w->where('owner_user_id', $user->getKey()));
+        }
+    }
+
+    public function isVisibleTo(User $user): bool
+    {
+        return self::seesAll($user) || (int) $this->owner_user_id === (int) $user->getKey();
+    }
+
+    public static function seesAll(User $user): bool
+    {
+        return app(TenantPermissions::class)->has($user, 'contacts.view_all');
     }
 }

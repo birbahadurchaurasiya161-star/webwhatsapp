@@ -78,6 +78,7 @@ class LeadIndexRequest extends FormRequest
         $statuses = $this->statuses();
 
         return Lead::query()
+            ->visibleTo($this->user())   // leads.view_all नहीं → सिर्फ़ अपनी leads
             ->when($search !== '', function (Builder $q) use ($search) {
                 $like = '%'.addcslashes($search, '%_\\').'%';
                 $phone = preg_replace('/[\s\-().]/', '', $search);
