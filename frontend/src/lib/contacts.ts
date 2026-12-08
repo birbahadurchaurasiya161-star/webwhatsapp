@@ -7,6 +7,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   website: 'Website',
   facebook_ads: 'Facebook',
   instagram: 'Instagram',
+  lead: 'From a lead',
 }
 
 export const FIELD_LABELS: Record<string, string> = {

@@ -22,6 +22,7 @@ class ContactResource extends JsonResource
             'country_code' => $this->country_code,
             'opt_in_status' => $this->opt_in_status?->value,
             'source' => $this->source,
+            'customer_since' => $this->customer_since?->toIso8601String(),
             'custom_attributes' => $this->custom_attributes ?? (object) [],
             'owner' => $this->whenLoaded('owner', fn () => $this->owner
                 ? ['id' => $this->owner->ulid, 'name' => $this->owner->name]

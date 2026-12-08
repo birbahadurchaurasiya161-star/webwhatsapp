@@ -95,7 +95,7 @@ class ContactService
     }
 
     /** @param  array<string, mixed>|null  $changes */
-    private function log(Contact $contact, ?User $by, ContactActivityType $type, string $description, ?array $changes = null): void
+    public function log(Contact $contact, ?User $by, ContactActivityType $type, string $description, ?array $changes = null): void
     {
         ContactActivity::create([
             'tenant_id' => $contact->tenant_id,

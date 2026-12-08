@@ -20,6 +20,8 @@ use App\Http\Controllers\Api\V1\Tenant\ConversationController;
 use App\Http\Controllers\Api\V1\Tenant\DashboardController as TenantDashboardController;
 use App\Http\Controllers\Api\V1\Tenant\IntegrationController;
 use App\Http\Controllers\Api\V1\Tenant\LeadController;
+use App\Http\Controllers\Api\V1\Tenant\LeadNoteController;
+use App\Http\Controllers\Api\V1\Tenant\LeadSourceController;
 use App\Http\Controllers\Api\V1\Tenant\WhatsappAccountController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use Illuminate\Support\Facades\Route;
@@ -118,6 +120,15 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->name('contacts.import');
             Route::get('/contacts/{contact}/activities', [ContactController::class, 'activities'])->name('contacts.activities');
             Route::apiResource('contacts', ContactController::class);
+            // Leads — export पहले (वरना "export" को {lead} ID समझ लिया जाता)
+            Route::get('/lead-sources', LeadSourceController::class)->name('lead-sources.index');
+            Route::get('/leads/export', [LeadController::class, 'export'])
+                ->middleware('throttle:10,1')
+                ->name('leads.export');
+            Route::post('/leads/{lead}/assign', [LeadController::class, 'assign'])->name('leads.assign');
+            Route::post('/leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');
+            Route::get('/leads/{lead}/activities', [LeadController::class, 'activities'])->name('leads.activities');
+            Route::apiResource('leads.notes', LeadNoteController::class)->except('show')->scoped();
             Route::apiResource('leads', LeadController::class);
             Route::apiResource('whatsapp-accounts', WhatsappAccountController::class)->only(['index', 'show']);
             Route::apiResource('conversations', ConversationController::class)->only(['index', 'show']);

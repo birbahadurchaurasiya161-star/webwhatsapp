@@ -10,15 +10,17 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * leads 🏢 — Sales opportunity। एक contact के कई leads हो सकते हैं।
+ * leads 🏢 — Sales opportunity। अपनी जानकारी (name, phone…) के साथ; contact Convert पर जुड़ता है।
  */
 #[Fillable([
-    'tenant_id', 'contact_id', 'lead_source_id', 'title', 'status', 'value', 'currency',
-    'assigned_user_id', 'team_id', 'expected_close_date', 'won_at', 'lost_at', 'lost_reason',
-    'notes', 'custom_attributes',
+    'tenant_id', 'contact_id', 'lead_source_id', 'name', 'phone', 'email', 'company', 'requirement',
+    'status', 'value', 'currency', 'assigned_user_id', 'team_id', 'created_by', 'expected_close_date',
+    'follow_up_at', 'reminder_at', 'reminder_sent_at', 'converted_at', 'lost_at', 'lost_reason',
+    'custom_attributes',
 ])]
 class Lead extends Model
 {
@@ -26,18 +28,23 @@ class Lead extends Model
     use BelongsToTenant, HasFactory, HasPublicUlid, SoftDeletes;
 
     /**
-     * Status बदलते ही won_at / lost_at अपने-आप — dashboard का "Converted leads" इसी से गिनता है।
-     * (पहले से दी गई तारीख, जैसे import, बनी रहती है।)
+     * Status बदलते ही converted_at / lost_at अपने-आप — dashboard का "Converted leads" इसी से गिनता है।
+     * Follow-up / reminder का समय बदला → reminder दोबारा भेजा जा सकता है।
      */
     protected static function booted(): void
     {
         static::saving(function (Lead $lead): void {
-            if (! $lead->isDirty('status')) {
-                return;
+            if ($lead->isDirty('status')) {
+                $lead->converted_at = $lead->status === LeadStatus::Converted ? ($lead->converted_at ?? now()) : null;
+                $lead->lost_at = $lead->status === LeadStatus::Lost ? ($lead->lost_at ?? now()) : null;
+                if ($lead->status !== LeadStatus::Lost) {
+                    $lead->lost_reason = null;
+                }
             }
 
-            $lead->won_at = $lead->status === LeadStatus::Won ? ($lead->won_at ?? now()) : null;
-            $lead->lost_at = $lead->status === LeadStatus::Lost ? ($lead->lost_at ?? now()) : null;
+            if ($lead->exists && $lead->isDirty('reminder_at')) {
+                $lead->reminder_sent_at = null;
+            }
         });
     }
 
@@ -47,7 +54,10 @@ class Lead extends Model
             'status' => LeadStatus::class,
             'value' => 'decimal:2',
             'expected_close_date' => 'date',
-            'won_at' => 'datetime',
+            'follow_up_at' => 'datetime',
+            'reminder_at' => 'datetime',
+            'reminder_sent_at' => 'datetime',
+            'converted_at' => 'datetime',
             'lost_at' => 'datetime',
             'custom_attributes' => 'array',
         ];
@@ -71,9 +81,33 @@ class Lead extends Model
         return $this->belongsTo(User::class, 'assigned_user_id');
     }
 
+    /** @return BelongsTo<User, $this> */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
     /** @return BelongsTo<Team, $this> */
     public function team(): BelongsTo
     {
         return $this->belongsTo(Team::class);
+    }
+
+    /** @return HasMany<LeadNote, $this> */
+    public function notes(): HasMany
+    {
+        return $this->hasMany(LeadNote::class)->latest('id');
+    }
+
+    /** @return HasMany<LeadActivity, $this> */
+    public function activities(): HasMany
+    {
+        return $this->hasMany(LeadActivity::class)->latest('id');
+    }
+
+    /** Reminder किसे जाए: assigned member, वरना बनाने वाला */
+    public function reminderRecipient(): ?User
+    {
+        return $this->assignedUser ?? $this->creator;
     }
 }

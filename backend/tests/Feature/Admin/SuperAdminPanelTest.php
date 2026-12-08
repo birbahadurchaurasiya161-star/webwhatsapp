@@ -172,7 +172,7 @@ it('lists, searches and filters businesses with usage counts', function () {
     $a = collect($all->json('data'))->firstWhere('name', 'Ravi Shop');
     expect($a['owner']['email'])->toBe('ravi@a.test')
         ->and($a['subscription']['plan_slug'])->toBe('growth')
-        ->and($a['counts'])->toMatchArray(['users' => 1, 'contacts' => 5, 'leads' => 3, 'whatsapp_accounts' => 1]);
+        ->and($a['counts'])->toMatchArray(['users' => 1, 'contacts' => 2, 'leads' => 3, 'whatsapp_accounts' => 1]);
 
     expect($this->getJson('/api/v1/admin/tenants?search=priya@b')->json('data.*.name'))->toBe(['Priya Store'])
         ->and($this->getJson('/api/v1/admin/tenants?status=trialing')->json('data.*.name'))->toBe(['Priya Store'])

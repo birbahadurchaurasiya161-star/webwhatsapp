@@ -93,8 +93,8 @@ class DashboardController extends Controller
     {
         $new = fn (array $range) => Lead::query()->whereBetween('created_at', $range)->count();
         $converted = fn (array $range) => Lead::query()
-            ->where('status', LeadStatus::Won->value)
-            ->whereBetween('won_at', $range)
+            ->where('status', LeadStatus::Converted->value)
+            ->whereBetween('converted_at', $range)
             ->count();
 
         $newNow = $new($period);
@@ -103,15 +103,15 @@ class DashboardController extends Controller
 
         return [
             'total' => Lead::query()->count(),
-            'open' => Lead::query()->whereNotIn('status', [LeadStatus::Won->value, LeadStatus::Lost->value])->count(),
+            'open' => Lead::query()->whereNotIn('status', [LeadStatus::Converted->value, LeadStatus::Lost->value])->count(),
             'by_status' => collect(LeadStatus::values())->mapWithKeys(fn ($s) => [$s => (int) ($byStatus[$s] ?? 0)]),
             'new' => ['value' => $newNow, 'previous' => $new($previous)],
             'converted' => ['value' => $convertedNow, 'previous' => $converted($previous)],
             // इस अवधि में बने leads में से कितने won हुए
             'conversion_rate' => $newNow > 0
-                ? round(Lead::query()->whereBetween('created_at', $period)->where('status', LeadStatus::Won->value)->count() / $newNow * 100, 1)
+                ? round(Lead::query()->whereBetween('created_at', $period)->where('status', LeadStatus::Converted->value)->count() / $newNow * 100, 1)
                 : null,
-            'won_value' => (float) Lead::query()->where('status', LeadStatus::Won->value)->whereBetween('won_at', $period)->sum('value'),
+            'won_value' => (float) Lead::query()->where('status', LeadStatus::Converted->value)->whereBetween('converted_at', $period)->sum('value'),
         ];
     }
 
@@ -167,7 +167,7 @@ class DashboardController extends Controller
 
         $created = Lead::query()->whereBetween('created_at', [$from->utc(), $to->utc()])->pluck('created_at')
             ->countBy(fn ($at) => $key(CarbonImmutable::instance($at)->setTimezone($tz)));
-        $won = Lead::query()->where('status', LeadStatus::Won->value)->whereBetween('won_at', [$from->utc(), $to->utc()])->pluck('won_at')
+        $won = Lead::query()->where('status', LeadStatus::Converted->value)->whereBetween('converted_at', [$from->utc(), $to->utc()])->pluck('converted_at')
             ->countBy(fn ($at) => $key(CarbonImmutable::instance($at)->setTimezone($tz)));
 
         $points = [];
@@ -246,8 +246,8 @@ class DashboardController extends Controller
             ->pluck('c', 'assigned_user_id');
         $won = Lead::query()->toBase()
             ->whereIn('assigned_user_id', $userIds)
-            ->where('status', LeadStatus::Won->value)
-            ->whereBetween('won_at', $period)
+            ->where('status', LeadStatus::Converted->value)
+            ->whereBetween('converted_at', $period)
             ->selectRaw('assigned_user_id, count(*) as c')
             ->groupBy('assigned_user_id')
             ->pluck('c', 'assigned_user_id');

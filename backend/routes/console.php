@@ -2,7 +2,11 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+// Lead follow-up reminders — हर मिनट (Laragon / server पर `php artisan schedule:work` या cron चलाएँ)
+Schedule::command('leads:send-reminders')->everyMinute()->withoutOverlapping();

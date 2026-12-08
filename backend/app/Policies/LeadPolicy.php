@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Models\Lead;
+use App\Models\LeadNote;
 use App\Models\User;
 use Illuminate\Auth\Access\Response;
 
@@ -32,5 +33,39 @@ class LeadPolicy extends TenantPolicy
     public function delete(User $user, Lead $record): Response
     {
         return $this->check($user, 'leads.delete', $record);
+    }
+
+    /** दूसरे member को assign करना (खुद को assign / unassign के लिए update काफ़ी) */
+    public function assign(User $user, ?Lead $record = null): Response
+    {
+        return $this->check($user, 'leads.assign', $record);
+    }
+
+    public function export(User $user): Response
+    {
+        return $this->check($user, 'leads.export');
+    }
+
+    /** Note: सिर्फ़ लिखने वाला edit करे; delete लिखने वाला या leads.delete वाला */
+    public function updateNote(User $user, Lead $record, LeadNote $note): Response
+    {
+        if ($note->lead_id !== $record->getKey() || ! $note->belongsToCurrentTenant()) {
+            return Response::denyAsNotFound();
+        }
+
+        return $note->user_id === $user->getKey()
+            ? $this->check($user, 'leads.view', $record)
+            : Response::deny('You can only edit your own notes.');
+    }
+
+    public function deleteNote(User $user, Lead $record, LeadNote $note): Response
+    {
+        if ($note->lead_id !== $record->getKey() || ! $note->belongsToCurrentTenant()) {
+            return Response::denyAsNotFound();
+        }
+
+        return $note->user_id === $user->getKey()
+            ? $this->check($user, 'leads.view', $record)
+            : $this->check($user, 'leads.delete', $record);
     }
 }

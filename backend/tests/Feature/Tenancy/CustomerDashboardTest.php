@@ -49,7 +49,7 @@ beforeEach(function () {
 
     // इस अवधि (16 मई – 15 जून) में: 2 facebook, 1 instagram, 1 website, 1 बिना source
     leadAt($this->shop, '2026-06-14 10:00', ['lead_source_id' => $fb->id]);
-    leadAt($this->shop, '2026-06-01 10:00', ['lead_source_id' => $fb->id, 'status' => LeadStatus::Won, 'won_at' => now()->subDay(), 'value' => 5000, 'assigned_user_id' => $this->agentUser->id]);
+    leadAt($this->shop, '2026-06-01 10:00', ['lead_source_id' => $fb->id, 'status' => LeadStatus::Converted, 'converted_at' => now()->subDay(), 'value' => 5000, 'assigned_user_id' => $this->agentUser->id]);
     leadAt($this->shop, '2026-05-20 10:00', ['lead_source_id' => $ig->id, 'assigned_user_id' => $this->agentUser->id]);
     leadAt($this->shop, '2026-06-15 00:10', ['lead_source_id' => $web->id]);   // IST में आज (UTC में कल)
     leadAt($this->shop, '2026-06-10 10:00');
@@ -173,16 +173,16 @@ it('returns zeros, not errors, for a brand new business', function () {
         ->and(collect($data['trend']['points'])->sum('leads'))->toBe(0);
 });
 
-it('stamps won_at when a lead is marked won so it counts as converted', function () {
+it('stamps converted_at when a lead is marked converted so it counts as converted', function () {
     $this->actingAs($this->owner, 'web');
     $lead = leadAt($this->shop, '2026-06-14 10:00');
 
-    $this->patchJson("/api/v1/leads/{$lead->ulid}", ['status' => 'won'])->assertOk();
-    expect($lead->fresh()->won_at)->not->toBeNull();
+    $this->patchJson("/api/v1/leads/{$lead->ulid}", ['status' => 'converted'])->assertOk();
+    expect($lead->fresh()->converted_at)->not->toBeNull();
     expect($this->getJson('/api/v1/dashboard')->json('data.leads.converted.value'))->toBe(2);
 
-    // Won से हटाया → won_at साफ़, converted में नहीं
+    // Converted से हटाया → converted_at साफ़, converted में नहीं
     $this->patchJson("/api/v1/leads/{$lead->ulid}", ['status' => 'lost'])->assertOk();
-    expect($lead->fresh())->won_at->toBeNull()->lost_at->not->toBeNull();
+    expect($lead->fresh())->converted_at->toBeNull()->lost_at->not->toBeNull();
     expect($this->getJson('/api/v1/dashboard')->json('data.leads.converted.value'))->toBe(1);
 });

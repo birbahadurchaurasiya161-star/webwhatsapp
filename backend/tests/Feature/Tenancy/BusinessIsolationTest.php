@@ -33,7 +33,7 @@ use Illuminate\Support\Facades\Route;
 function seedBusiness(Tenant $tenant, string $prefix, ?Agent $agent = null): array
 {
     $contact = Contact::factory()->create(['tenant_id' => $tenant->id, 'name' => "{$prefix} Customer", 'phone' => '+919000000001']);
-    $lead = Lead::factory()->create(['tenant_id' => $tenant->id, 'contact_id' => $contact->id, 'title' => "{$prefix} Lead"]);
+    $lead = Lead::factory()->create(['tenant_id' => $tenant->id, 'contact_id' => $contact->id, 'name' => "{$prefix} Lead"]);
     $account = WhatsappAccount::factory()->create(['tenant_id' => $tenant->id, 'name' => "{$prefix} WABA", 'access_token' => "SECRET-TOKEN-{$prefix}"]);
     $number = WhatsappNumber::factory()->create(['tenant_id' => $tenant->id, 'whatsapp_account_id' => $account->id]);
     $conversation = Conversation::factory()->create([
@@ -120,12 +120,12 @@ it('cannot update or delete another business\'s contact or lead', function () {
 
     $this->patchJson("/api/v1/contacts/{$this->b['contacts']}", ['name' => 'Hacked'])->assertNotFound();
     $this->deleteJson("/api/v1/contacts/{$this->b['contacts']}")->assertNotFound();
-    $this->patchJson("/api/v1/leads/{$this->b['leads']}", ['title' => 'Hacked'])->assertNotFound();
+    $this->patchJson("/api/v1/leads/{$this->b['leads']}", ['name' => 'Hacked'])->assertNotFound();
     $this->deleteJson("/api/v1/leads/{$this->b['leads']}")->assertNotFound();
 
     expect($this->b['contact']->fresh()->name)->toBe('B Customer')
         ->and($this->b['contact']->fresh()->deleted_at)->toBeNull()
-        ->and($this->b['lead']->fresh()->title)->toBe('B Lead')
+        ->and($this->b['lead']->fresh()->name)->toBe('B Lead')
         ->and($this->b['lead']->fresh()->deleted_at)->toBeNull();
 });
 
@@ -192,14 +192,14 @@ it('ignores an invited (not yet accepted) membership in the X-Tenant header', fu
 */
 
 it('rejects linking a lead to another business\'s records', function (string $field, Closure $value) {
-    $payload = ['contact_id' => $this->a['contacts'], 'title' => 'New deal', $field => $value($this)];
+    $payload = ['contact_id' => $this->a['contacts'], 'name' => 'New deal', 'phone' => '+919000000077', $field => $value($this)];
 
     $this->actingAs($this->ravi, 'web')
         ->postJson('/api/v1/leads', $payload)
         ->assertUnprocessable()
         ->assertJsonValidationErrors([$field]);
 
-    expect(Lead::withoutTenantScope()->where('title', 'New deal')->exists())->toBeFalse();
+    expect(Lead::withoutTenantScope()->where('name', 'New deal')->exists())->toBeFalse();
 })->with([
     'contact of B' => ['contact_id', fn ($t) => $t->b['contacts']],
     'team of B' => ['team_id', fn ($t) => $t->b['team']->id],
@@ -210,7 +210,8 @@ it('rejects linking a lead to another business\'s records', function (string $fi
 it('creates a lead when every linked record belongs to the same business', function () {
     $this->actingAs($this->ravi, 'web')->postJson('/api/v1/leads', [
         'contact_id' => $this->a['contacts'],
-        'title' => 'Bulk order',
+        'name' => 'Bulk order',
+        'phone' => '+919000000078',
         'team_id' => $this->a['team']->id,
         'lead_source_id' => $this->a['source']->id,
         'assigned_user_id' => $this->amit->ulid,

@@ -12,4 +12,5 @@ enum ContactActivityType: string
     case Deleted = 'deleted';
     case Restored = 'restored';
     case Imported = 'imported';
+    case LeadConverted = 'lead_converted';
 }

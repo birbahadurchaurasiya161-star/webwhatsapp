@@ -12,6 +12,7 @@ import {
   PhoneIcon,
   PlusIcon,
   RefreshIcon,
+  TargetIcon,
   SpinnerIcon,
   TrashIcon,
   UploadIcon,
@@ -33,6 +34,7 @@ const ACTIVITY_STYLE: Record<ContactActivityType, { icon: Icon; tone: string }> 
   updated: { icon: PencilIcon, tone: 'bg-amber-50 text-amber-700' },
   deleted: { icon: TrashIcon, tone: 'bg-rose-50 text-rose-700' },
   restored: { icon: RefreshIcon, tone: 'bg-violet-50 text-violet-700' },
+  lead_converted: { icon: TargetIcon, tone: 'bg-emerald-50 text-emerald-700' },
 }
 
 /** /contacts/:id — पूरी जानकारी, edit/delete, और activity history */
@@ -82,7 +84,17 @@ export function ContactDetailPage() {
             {(c.name ?? c.phone).replace('+', '').charAt(0).toUpperCase()}
           </span>
           <div className="min-w-0">
-            <h1 className="truncate text-2xl font-semibold tracking-tight text-slate-900">{c.name || 'Unnamed contact'}</h1>
+            <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-slate-900">
+              <span className="truncate">{c.name || 'Unnamed contact'}</span>
+              {c.customer_since && (
+                <span
+                  title={`Customer since ${formatDate(c.customer_since)}`}
+                  className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-600/20 ring-inset"
+                >
+                  Customer
+                </span>
+              )}
+            </h1>
             <p className="text-sm text-slate-500">
               {c.company ? `${c.company} · ` : ''}Added {formatDate(c.created_at)}
             </p>

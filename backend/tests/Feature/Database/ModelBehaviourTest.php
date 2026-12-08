@@ -140,9 +140,11 @@ it('keeps audit logs append-only', function () {
         ->and(fn () => $log->delete())->toThrow(LogicException::class);
 });
 
-it('creates a lead whose contact belongs to the same tenant', function () {
+it('creates a lead without a contact (linked later on convert)', function () {
     $lead = Lead::factory()->create();
 
-    expect($lead->contact->tenant_id)->toBe($lead->tenant_id)
+    expect($lead->contact_id)->toBeNull()
+        ->and($lead->name)->not->toBeEmpty()
+        ->and($lead->phone)->toStartWith('+91')
         ->and($lead->ulid)->toHaveLength(26);
 });

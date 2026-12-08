@@ -26,13 +26,14 @@ import {
   InboxIcon,
   MegaphoneIcon,
   PlugIcon,
-  TargetIcon,
   TemplateIcon,
 } from '@/components/icons'
 import { DashboardLayout } from '@/layouts/DashboardLayout'
 import { ComingSoonPage } from '@/pages/app/ComingSoonPage'
 import { ContactDetailPage } from '@/pages/app/ContactDetailPage'
 import { ContactsPage } from '@/pages/app/ContactsPage'
+import { LeadDetailPage } from '@/pages/app/LeadDetailPage'
+import { LeadsPage } from '@/pages/app/LeadsPage'
 import { DashboardPage } from '@/pages/app/DashboardPage'
 import { SettingsPage } from '@/pages/app/SettingsPage'
 import { TeamPage } from '@/pages/app/TeamPage'
@@ -48,7 +49,6 @@ import { StatusPage } from '@/pages/StatusPage'
 /** Sidebar modules जो अगले steps में बनेंगे (अभी साफ़ "coming soon", कोई नकली data नहीं) */
 const COMING_SOON = [
   { path: 'inbox', title: 'WhatsApp Inbox', icon: InboxIcon, description: 'Reply to customers from one shared team inbox, assign chats and track response times.' },
-  { path: 'leads', title: 'Leads', icon: TargetIcon, description: 'Track every lead through your pipeline — from new to won.' },
   { path: 'campaigns', title: 'Campaigns', icon: MegaphoneIcon, description: 'Send approved WhatsApp template broadcasts to segments of your contacts.' },
   { path: 'automation', title: 'Automation', icon: BotIcon, description: 'Auto-replies, chatbots and workflows that run without your team.' },
   { path: 'templates', title: 'Templates', icon: TemplateIcon, description: 'Create and submit WhatsApp message templates for Meta approval.' },
@@ -126,6 +126,8 @@ export const router = createBrowserRouter([
       { path: 'dashboard', element: <DashboardPage /> },
       { path: 'contacts', element: <ContactsPage /> },
       { path: 'contacts/:id', element: <ContactDetailPage /> },
+      { path: 'leads', element: <LeadsPage /> },
+      { path: 'leads/:id', element: <LeadDetailPage /> },
       { path: 'team', element: <TeamPage /> },
       { path: 'settings', element: <SettingsPage /> },
       ...COMING_SOON.map(({ path, ...props }) => ({ path, element: <ComingSoonPage {...props} /> })),

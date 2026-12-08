@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 #[Fillable([
     'tenant_id', 'name', 'phone', 'wa_id', 'email', 'company', 'address', 'country_code', 'avatar_path',
-    'opt_in_status', 'opted_in_at', 'opted_out_at', 'source', 'custom_attributes',
+    'opt_in_status', 'opted_in_at', 'opted_out_at', 'source', 'customer_since', 'custom_attributes',
     'owner_user_id', 'last_message_at',
 ])]
 class Contact extends Model
@@ -34,6 +34,7 @@ class Contact extends Model
             'opted_out_at' => 'datetime',
             'custom_attributes' => 'array',
             'last_message_at' => 'datetime',
+            'customer_since' => 'datetime',
         ];
     }
 

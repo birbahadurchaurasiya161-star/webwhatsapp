@@ -246,7 +246,7 @@ function Widgets({ data }: { data: DashboardData }) {
           days={data.range.days}
           note={
             leads
-              ? `${leads.conversion_rate === null ? '—' : `${leads.conversion_rate}%`} conversion · ${formatMoney(leads.won_value, 'INR')} won`
+              ? `${leads.conversion_rate === null ? '—' : `${leads.conversion_rate}%`} conversion · ${formatMoney(leads.won_value, 'INR')} converted`
               : undefined
           }
         />
@@ -469,7 +469,7 @@ function AgentTable({ rows }: { rows: AgentPerformanceRow[] }) {
             <th className="px-5 py-3">Resolved</th>
             <th className="hidden px-5 py-3 text-right xl:table-cell">Avg. first response</th>
             <th className="hidden px-5 py-3 text-right lg:table-cell">Leads</th>
-            <th className="px-5 py-3 text-right">Won</th>
+            <th className="px-5 py-3 text-right">Converted</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">

@@ -53,6 +53,8 @@ class PermissionSeeder extends Seeder
             'leads.create' => 'Create leads',
             'leads.update' => 'Edit leads',
             'leads.delete' => 'Delete leads',
+            'leads.assign' => 'Assign leads to team members',
+            'leads.export' => 'Export leads',
         ],
         'campaigns' => [
             'campaigns.view' => 'View campaigns',

@@ -12,6 +12,7 @@ export interface Contact {
   country_code: string | null
   opt_in_status: OptInStatus
   source: string | null
+  customer_since: string | null
   owner?: { id: string; name: string } | null
   leads_count?: number
   conversations_count?: number
@@ -64,7 +65,7 @@ export interface ContactInput {
   opt_in_status: OptInStatus
 }
 
-export type ContactActivityType = 'created' | 'updated' | 'deleted' | 'restored' | 'imported'
+export type ContactActivityType = 'created' | 'updated' | 'deleted' | 'restored' | 'imported' | 'lead_converted'
 
 export interface ContactActivity {
   id: number
