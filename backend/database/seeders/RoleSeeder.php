@@ -36,6 +36,7 @@ class RoleSeeder extends Seeder
                     'contacts.view', 'contacts.create', 'contacts.update', 'contacts.delete',
                     'contacts.import', 'contacts.export',
                     'leads.view', 'leads.create', 'leads.update', 'leads.delete', 'leads.assign', 'leads.export',
+                    'tasks.view', 'tasks.create', 'tasks.update', 'tasks.delete', 'tasks.assign',
                     'campaigns.view', 'campaigns.create', 'campaigns.send',
                     'teams.view', 'teams.manage', 'reports.view',
                 ],
@@ -47,6 +48,7 @@ class RoleSeeder extends Seeder
                     'inbox.view_assigned', 'inbox.reply',
                     'contacts.view', 'contacts.create', 'contacts.update',
                     'leads.view', 'leads.create', 'leads.update',
+                    'tasks.view', 'tasks.create', 'tasks.update',
                 ],
             ],
         ];

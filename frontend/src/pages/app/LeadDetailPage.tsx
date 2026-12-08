@@ -2,6 +2,7 @@ import { useState, type ComponentType, type ReactNode, type SVGProps } from 'rea
 import { Link, useNavigate, useParams } from 'react-router'
 import { DeleteLeadModal } from '@/components/leads/DeleteLeadModal'
 import { LeadFormModal } from '@/components/leads/LeadFormModal'
+import { RelatedTasksCard } from '@/components/tasks/RelatedTasksCard'
 import {
   AlertIcon,
   ArrowLeftIcon,
@@ -16,6 +17,7 @@ import {
   PlusIcon,
   SpinnerIcon,
   TargetIcon,
+  TaskIcon,
   TrashIcon,
   UsersIcon,
   ChatBubbleIcon,
@@ -44,6 +46,8 @@ const ACTIVITY_STYLE: Record<LeadActivityType, { icon: Icon; tone: string }> = {
   note_added: { icon: ChatBubbleIcon, tone: 'bg-slate-100 text-slate-700' },
   converted: { icon: TargetIcon, tone: 'bg-emerald-50 text-emerald-700' },
   reminder_sent: { icon: MailIcon, tone: 'bg-amber-50 text-amber-700' },
+  task_added: { icon: TaskIcon, tone: 'bg-sky-50 text-sky-700' },
+  task_completed: { icon: CheckIcon, tone: 'bg-emerald-50 text-emerald-700' },
   deleted: { icon: TrashIcon, tone: 'bg-rose-50 text-rose-700' },
 }
 
@@ -339,6 +343,7 @@ export function LeadDetailPage() {
         </div>
 
         <div className="space-y-6 lg:col-span-2">
+          <RelatedTasksCard link={{ type: 'lead', id: l.id, name: l.name || l.phone || 'Lead' }} onChange={() => setHistoryKey((k) => k + 1)} />
           <NotesCard leadId={l.id} canWrite={Boolean(can?.update)} canDeleteAny={Boolean(can?.delete)} onChange={() => setHistoryKey((k) => k + 1)} />
           <ActivityTimeline key={`${l.id}:${historyKey}`} leadId={l.id} />
         </div>

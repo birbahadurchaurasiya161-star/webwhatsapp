@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Api\V1\Tenant;
 use App\Enums\ConversationStatus;
 use App\Enums\LeadSourceType;
 use App\Enums\LeadStatus;
+use App\Enums\TaskStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\DashboardRequest;
 use App\Models\Agent;
 use App\Models\Conversation;
 use App\Models\Lead;
 use App\Models\LeadSource;
+use App\Models\Task;
 use App\Models\User;
 use App\Support\Tenancy\TenantPermissions;
 use Carbon\CarbonImmutable;
@@ -58,6 +60,7 @@ class DashboardController extends Controller
             default => null,
         };
         $canReports = $permissions->has($user, 'reports.view');
+        $canTasks = $permissions->has($user, 'tasks.view');
 
         return response()->json([
             'data' => [
@@ -74,10 +77,12 @@ class DashboardController extends Controller
                 'trend' => $canLeads ? $this->leadTrend($from, $to, $request->timezone()) : null,
                 'conversations' => $conversationScope ? $this->conversationStats($period, $previous, $conversationScope, $user) : null,
                 'agents' => $canReports ? $this->agentPerformance($period) : null,
+                'follow_ups' => ($canTasks || $canLeads) ? $this->followUps($user, $canTasks, $canLeads, $request->timezone()) : null,
                 'access' => [
                     'leads' => $canLeads,
                     'conversations' => $conversationScope,
                     'reports' => $canReports,
+                    'tasks' => $canTasks,
                 ],
                 'generated_at' => now()->toIso8601String(),
             ],
@@ -271,5 +276,65 @@ class DashboardController extends Controller
             ->sortByDesc(fn ($a) => [$a['resolved'], $a['conversations'], $a['won']])
             ->values()
             ->all();
+    }
+
+    /**
+     * "मेरे" follow-up reminders — मुझे assigned open tasks और lead follow-ups जो overdue हैं या आज due हैं।
+     * Dashboard की date range से अलग: हमेशा "अभी" के हिसाब से।
+     *
+     * @return array<string, mixed>
+     */
+    private function followUps(User $user, bool $canTasks, bool $canLeads, string $timezone): array
+    {
+        $endOfToday = CarbonImmutable::now($timezone)->endOfDay()->utc();
+        $limit = 8;
+
+        $tasks = null;
+        if ($canTasks) {
+            $mine = fn () => Task::query()->where('assigned_user_id', $user->getKey())->whereIn('status', TaskStatus::openValues());
+            $tasks = [
+                'overdue' => $mine()->where('due_at', '<', now())->count(),
+                'today' => $mine()->whereBetween('due_at', [now(), $endOfToday])->count(),
+                'items' => $mine()->with(['lead', 'contact'])
+                    ->whereNotNull('due_at')->where('due_at', '<=', $endOfToday)
+                    ->orderBy('due_at')->limit($limit)->get()
+                    ->map(fn (Task $t) => [
+                        'id' => $t->ulid,
+                        'title' => $t->title,
+                        'priority' => $t->priority?->value,
+                        'due_at' => $t->due_at?->toIso8601String(),
+                        'is_overdue' => $t->isOverdue(),
+                        'related' => match (true) {
+                            $t->lead !== null => ['type' => 'lead', 'id' => $t->lead->ulid, 'name' => $t->lead->name ?: $t->lead->phone],
+                            $t->contact !== null => [
+                                'type' => $t->contact->customer_since ? 'customer' : 'contact',
+                                'id' => $t->contact->ulid,
+                                'name' => $t->contact->name ?: $t->contact->phone,
+                            ],
+                            default => null,
+                        },
+                    ])->values(),
+            ];
+        }
+
+        $leads = null;
+        if ($canLeads) {
+            $mine = fn () => Lead::query()->where('assigned_user_id', $user->getKey())->whereIn('status', LeadStatus::openValues());
+            $leads = [
+                'overdue' => $mine()->where('follow_up_at', '<', now())->count(),
+                'today' => $mine()->whereBetween('follow_up_at', [now(), $endOfToday])->count(),
+                'items' => $mine()->whereNotNull('follow_up_at')->where('follow_up_at', '<=', $endOfToday)
+                    ->orderBy('follow_up_at')->limit($limit)->get()
+                    ->map(fn (Lead $l) => [
+                        'id' => $l->ulid,
+                        'name' => $l->name ?: $l->phone,
+                        'status' => $l->status?->value,
+                        'follow_up_at' => $l->follow_up_at?->toIso8601String(),
+                        'is_overdue' => (bool) $l->follow_up_at?->isPast(),
+                    ])->values(),
+            ];
+        }
+
+        return ['tasks' => $tasks, 'leads' => $leads];
     }
 }

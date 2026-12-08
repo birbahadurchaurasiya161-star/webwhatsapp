@@ -52,6 +52,28 @@ export interface DashboardData {
     resolved: number
   } | null
   agents: AgentPerformanceRow[] | null
-  access: { leads: boolean; conversations: 'all' | 'assigned' | null; reports: boolean }
+  follow_ups: FollowUps | null
+  access: { leads: boolean; conversations: 'all' | 'assigned' | null; reports: boolean; tasks: boolean }
   generated_at: string
+}
+
+/** Dashboard — मुझे assigned tasks / lead follow-ups जो overdue हैं या आज due */
+export interface FollowUps {
+  tasks: {
+    overdue: number
+    today: number
+    items: {
+      id: string
+      title: string
+      priority: string
+      due_at: string
+      is_overdue: boolean
+      related: { type: 'lead' | 'contact' | 'customer'; id: string; name: string } | null
+    }[]
+  } | null
+  leads: {
+    overdue: number
+    today: number
+    items: { id: string; name: string; status: string; follow_up_at: string; is_overdue: boolean }[]
+  } | null
 }

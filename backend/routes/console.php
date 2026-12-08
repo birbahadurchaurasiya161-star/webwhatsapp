@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 // Lead follow-up reminders — हर मिनट (Laragon / server पर `php artisan schedule:work` या cron चलाएँ)
 Schedule::command('leads:send-reminders')->everyMinute()->withoutOverlapping();
+Schedule::command('tasks:send-reminders')->everyMinute()->withoutOverlapping();

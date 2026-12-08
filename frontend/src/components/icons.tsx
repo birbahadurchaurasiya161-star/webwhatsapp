@@ -352,3 +352,10 @@ export const ArrowLeftIcon = (p: IconProps) => (
     <path d="m12 19-7-7 7-7" />
   </Icon>
 )
+
+export const TaskIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="4" y="4" width="16" height="17" rx="2" />
+    <path d="M9 2h6v3H9zM8.5 13l2.5 2.5 4.5-5" />
+  </Icon>
+)

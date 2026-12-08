@@ -99,6 +99,12 @@ class Lead extends Model
         return $this->hasMany(LeadNote::class)->latest('id');
     }
 
+    /** @return HasMany<Task, $this> */
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class);
+    }
+
     /** @return HasMany<LeadActivity, $this> */
     public function activities(): HasMany
     {

@@ -15,5 +15,7 @@ enum LeadActivityType: string
     case NoteAdded = 'note_added';
     case Converted = 'converted';
     case ReminderSent = 'reminder_sent';
+    case TaskAdded = 'task_added';
+    case TaskCompleted = 'task_completed';
     case Deleted = 'deleted';
 }

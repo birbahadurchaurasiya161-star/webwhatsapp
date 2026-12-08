@@ -2,6 +2,7 @@ import { useState, type ComponentType, type ReactNode, type SVGProps } from 'rea
 import { Link, useNavigate, useParams } from 'react-router'
 import { ContactFormModal } from '@/components/contacts/ContactFormModal'
 import { DeleteContactModal } from '@/components/contacts/DeleteContactModal'
+import { RelatedTasksCard } from '@/components/tasks/RelatedTasksCard'
 import {
   ArrowLeftIcon,
   BuildingIcon,
@@ -176,7 +177,8 @@ export function ContactDetailPage() {
           </Card>
         </div>
 
-        <div className="lg:col-span-2">
+        <div className="space-y-6 lg:col-span-2">
+          <RelatedTasksCard link={{ type: 'contact', id: c.id, name: c.name || c.phone, isCustomer: Boolean(c.customer_since) }} />
           <ActivityTimeline key={`${c.id}:${historyKey}`} contactId={c.id} />
         </div>
       </div>

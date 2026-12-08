@@ -34,6 +34,7 @@ import { ContactDetailPage } from '@/pages/app/ContactDetailPage'
 import { ContactsPage } from '@/pages/app/ContactsPage'
 import { LeadDetailPage } from '@/pages/app/LeadDetailPage'
 import { LeadSourcesPage } from '@/pages/app/LeadSourcesPage'
+import { TasksPage } from '@/pages/app/TasksPage'
 import { LeadsPage } from '@/pages/app/LeadsPage'
 import { DashboardPage } from '@/pages/app/DashboardPage'
 import { SettingsPage } from '@/pages/app/SettingsPage'
@@ -129,6 +130,7 @@ export const router = createBrowserRouter([
       { path: 'contacts/:id', element: <ContactDetailPage /> },
       { path: 'leads', element: <LeadsPage /> },
       { path: 'leads/sources', element: <LeadSourcesPage /> },
+      { path: 'tasks', element: <TasksPage /> },
       { path: 'leads/:id', element: <LeadDetailPage /> },
       { path: 'team', element: <TeamPage /> },
       { path: 'settings', element: <SettingsPage /> },

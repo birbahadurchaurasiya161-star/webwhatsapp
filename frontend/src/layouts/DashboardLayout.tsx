@@ -15,6 +15,7 @@ import {
   PlugIcon,
   SettingsIcon,
   TargetIcon,
+  TaskIcon,
   TemplateIcon,
   UsersIcon,
 } from '@/components/icons'
@@ -30,6 +31,7 @@ const NAV_GROUPS: { title?: string; items: NavItem[] }[] = [
       { to: '/inbox', label: 'WhatsApp Inbox', icon: InboxIcon },
       { to: '/contacts', label: 'Contacts', icon: ContactsIcon },
       { to: '/leads', label: 'Leads', icon: TargetIcon },
+      { to: '/tasks', label: 'Tasks', icon: TaskIcon },
     ],
   },
   {

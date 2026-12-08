@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\V1\Tenant\IntegrationController;
 use App\Http\Controllers\Api\V1\Tenant\LeadController;
 use App\Http\Controllers\Api\V1\Tenant\LeadNoteController;
 use App\Http\Controllers\Api\V1\Tenant\LeadSourceController;
+use App\Http\Controllers\Api\V1\Tenant\TaskController;
 use App\Http\Controllers\Api\V1\Tenant\WhatsappAccountController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use Illuminate\Support\Facades\Route;
@@ -131,6 +132,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::get('/leads/{lead}/activities', [LeadController::class, 'activities'])->name('leads.activities');
             Route::apiResource('leads.notes', LeadNoteController::class)->except('show')->scoped();
             Route::apiResource('leads', LeadController::class);
+
+            // Tasks & follow-ups (Step 17)
+            Route::apiResource('tasks', TaskController::class);
             Route::apiResource('whatsapp-accounts', WhatsappAccountController::class)->only(['index', 'show']);
             Route::apiResource('conversations', ConversationController::class)->only(['index', 'show']);
             Route::apiResource('integrations', IntegrationController::class)->only(['index', 'show']);

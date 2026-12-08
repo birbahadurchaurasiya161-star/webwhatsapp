@@ -1,5 +1,6 @@
 import { useMemo, useState, type ComponentType, type ReactNode, type SVGProps } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { FollowUpReminders } from '@/components/dashboard/FollowUpReminders'
 import { Card, CardHeader, ErrorBlock } from '@/components/ui/panel'
 import {
   CalendarIcon,
@@ -29,6 +30,8 @@ const SOURCE_LABELS: Record<string, string> = {
   website: 'Website',
   facebook_ads: 'Facebook',
   instagram: 'Instagram',
+  google_ads: 'Google Ads',
+  youtube: 'YouTube',
   import: 'Import',
   api: 'API',
   manual: 'Manual',
@@ -215,6 +218,8 @@ function Widgets({ data }: { data: DashboardData }) {
           </Link>
         </Card>
       )}
+
+      {data.follow_ups && <FollowUpReminders data={data.follow_ups} />}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric label="Total leads" icon={TargetIcon} tone="brand" locked={!leads}

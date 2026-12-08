@@ -150,6 +150,8 @@ export type LeadActivityType =
   | 'note_added'
   | 'converted'
   | 'reminder_sent'
+  | 'task_added'
+  | 'task_completed'
   | 'deleted'
 
 export interface LeadActivity {

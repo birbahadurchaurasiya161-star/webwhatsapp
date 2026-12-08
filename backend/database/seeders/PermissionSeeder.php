@@ -59,6 +59,13 @@ class PermissionSeeder extends Seeder
         'lead_sources' => [
             'lead_sources.manage' => 'Create and edit custom lead sources',
         ],
+        'tasks' => [
+            'tasks.view' => 'View tasks',
+            'tasks.create' => 'Create tasks',
+            'tasks.update' => 'Edit and complete tasks',
+            'tasks.delete' => 'Delete any task',
+            'tasks.assign' => 'Assign tasks to team members',
+        ],
         'campaigns' => [
             'campaigns.view' => 'View campaigns',
             'campaigns.create' => 'Create and edit campaigns',
