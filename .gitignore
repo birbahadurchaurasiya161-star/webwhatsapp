@@ -1,15 +1,61 @@
-# OS / editor files
+# =====================================================================
+#  WebWhatsApp — root .gitignore
+#  यह file Git को बताती है कि कौन-सी files कभी GitHub पर नहीं जानी चाहिए।
+#  (backend/ और frontend/ की अपनी .gitignore भी हैं — यह उनके ऊपर अतिरिक्त सुरक्षा है)
+# =====================================================================
+
+# ---------- 1. Secrets / Credentials (सबसे ज़रूरी) ----------
+# सभी .env files (हर folder में) — इनमें passwords, APP_KEY, API tokens होते हैं
+.env
+.env.*
+*.env
+# …लेकिन नमूना files Git में जानी चाहिए (इनमें कोई असली secret नहीं होता)
+!.env.example
+!**/.env.example
+
+# Private keys / certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+id_rsa*
+id_ed25519*
+
+# Credential / token files
+auth.json
+credentials*.json
+service-account*.json
+*secret*.json
+*.token
+
+# Database dumps / backups (इनमें असली customer data होता है)
+*.sql
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.bak
+*.backup
+backups/
+
+# Claude Code की निजी local settings
+.claude/settings.local.json
+
+# ---------- 2. Dependencies (दोबारा install हो सकती हैं) ----------
+node_modules/
+vendor/
+
+# ---------- 3. Build output / cache / logs ----------
+dist/
+build/
+*.log
+.cache/
+coverage/
+
+# ---------- 4. OS / editor files ----------
 .DS_Store
 Thumbs.db
 desktop.ini
 .idea/
 *.swp
-
-# Secrets (हर folder में)
-.env
-.env.*
-!.env.example
-
-# Dependencies (हर folder में)
-node_modules/
-vendor/
