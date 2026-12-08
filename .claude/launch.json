@@ -1,0 +1,19 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend",
+      "runtimeExecutable": "C:\\laragon\\bin\\php\\php-8.3.37-Win32-vs16-x64\\php.exe",
+      "runtimeArgs": ["artisan", "serve", "--port=8000"],
+      "cwd": "backend",
+      "port": 8000
+    },
+    {
+      "name": "frontend",
+      "runtimeExecutable": "C:\\laragon\\bin\\nodejs\\node-v22\\node.exe",
+      "runtimeArgs": ["node_modules/vite/bin/vite.js"],
+      "cwd": "frontend",
+      "port": 5173
+    }
+  ]
+}
