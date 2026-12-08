@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\ApiInfoController;
 use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
+use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\SessionController;
 use App\Http\Controllers\Api\V1\HealthController;
@@ -42,6 +43,17 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('/login', LoginController::class)
             ->middleware('throttle:login')
             ->name('login');
+
+        // Forgot / Reset password (Laravel Password Broker — token 60 मिनट, एक बार)
+        Route::post('/forgot-password', [PasswordResetController::class, 'forgot'])
+            ->middleware('throttle:password-email')
+            ->name('password.email');
+        Route::post('/reset-password/validate', [PasswordResetController::class, 'validateToken'])
+            ->middleware('throttle:password-reset')
+            ->name('password.validate');
+        Route::post('/reset-password', [PasswordResetController::class, 'reset'])
+            ->middleware('throttle:password-reset')
+            ->name('password.update');
 
         // Email वाला link — signed + expiry वाला URL ही चलेगा
         Route::get('/email/verify/{user:ulid}/{hash}', [EmailVerificationController::class, 'verify'])

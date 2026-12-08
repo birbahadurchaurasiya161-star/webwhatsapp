@@ -50,6 +50,22 @@ export function passwordScore(password: string): number {
   return password.length >= 12 && passed === 4 ? 4 : Math.min(passed, 3)
 }
 
+/** नया password + confirm — register और reset password दोनों में एक ही नियम */
+export function validateNewPassword(password: string, confirmation: string) {
+  const errors: { password?: string; password_confirmation?: string } = {}
+  const [length, cases, number] = passwordChecks(password)
+
+  if (!password) errors.password = 'Please create a password.'
+  else if (!length.ok || !cases.ok || !number.ok)
+    errors.password = 'Use 8+ characters with upper & lowercase letters and a number.'
+  else if (password.length > 72) errors.password = 'Password must not be longer than 72 characters.'
+
+  if (!confirmation) errors.password_confirmation = 'Please confirm your password.'
+  else if (password !== confirmation) errors.password_confirmation = 'Passwords do not match.'
+
+  return errors
+}
+
 export function validateRegister(form: RegisterForm): RegisterErrors {
   const errors: RegisterErrors = {}
   const name = form.name.trim()
@@ -66,14 +82,7 @@ export function validateRegister(form: RegisterForm): RegisterErrors {
   if (!form.mobile.trim()) errors.mobile = 'Please enter your mobile number.'
   else if (!E164_RE.test(toE164(form.country_code, form.mobile))) errors.mobile = 'Please enter a valid mobile number.'
 
-  const [length, cases, number] = passwordChecks(form.password)
-  if (!form.password) errors.password = 'Please create a password.'
-  else if (!length.ok || !cases.ok || !number.ok)
-    errors.password = 'Use 8+ characters with upper & lowercase letters and a number.'
-  else if (form.password.length > 72) errors.password = 'Password must not be longer than 72 characters.'
-
-  if (!form.password_confirmation) errors.password_confirmation = 'Please confirm your password.'
-  else if (form.password !== form.password_confirmation) errors.password_confirmation = 'Passwords do not match.'
+  Object.assign(errors, validateNewPassword(form.password, form.password_confirmation))
 
   return errors
 }

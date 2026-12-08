@@ -3,6 +3,8 @@ import { GuestRoute, ProtectedRoute } from '@/components/auth/RouteGuards'
 import { AppLayout } from '@/layouts/AppLayout'
 import { AuthLayout } from '@/layouts/AuthLayout'
 import { CheckEmailPage } from '@/pages/auth/CheckEmailPage'
+import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage'
+import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
 import { RegisterPage } from '@/pages/auth/RegisterPage'
 import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage'
@@ -23,6 +25,9 @@ export const router = createBrowserRouter([
     children: [
       { path: 'login', element: <GuestRoute><LoginPage /></GuestRoute> },
       { path: 'register', element: <RegisterPage /> },
+      // Forgot / reset — login हो या न हो, दोनों में खुलें (email link किसी भी browser में खुल सकता है)
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      { path: 'reset-password/:token', element: <ResetPasswordPage /> },
       {
         path: 'verify-email/notice',
         element: (

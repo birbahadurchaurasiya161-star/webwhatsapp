@@ -63,6 +63,13 @@ export interface WorkspaceDetails extends AuthSession {
   members: WorkspaceMember[]
 }
 
+export interface ResetPasswordPayload {
+  token: string
+  email: string
+  password: string
+  password_confirmation: string
+}
+
 export interface MessageResponse {
   message: string
   verified?: boolean

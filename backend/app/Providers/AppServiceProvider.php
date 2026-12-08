@@ -4,14 +4,17 @@ namespace App\Providers;
 
 use App\Models\User;
 use App\Support\Tenancy\CurrentTenant;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
@@ -38,7 +41,46 @@ class AppServiceProvider extends ServiceProvider
 
         $this->configurePasswords();
         $this->configureEmailVerification();
+        $this->configurePasswordReset();
         $this->configureRateLimits();
+        $this->warnAboutFakeMailerInProduction();
+    }
+
+    /**
+     * Reset link React app पर खुले:
+     *   http://localhost:5173/reset-password/{token}?email=ravi%40shop.test
+     * React token + email + नया password backend को भेजता है।
+     */
+    private function configurePasswordReset(): void
+    {
+        $resetUrl = fn (User $user, string $token): string => config('saas.frontend_url')
+            .'/reset-password/'.$token
+            .'?email='.rawurlencode($user->getEmailForPasswordReset());
+
+        ResetPassword::createUrlUsing($resetUrl);
+
+        ResetPassword::toMailUsing(function (User $user, string $token) use ($resetUrl): MailMessage {
+            $expires = config('auth.passwords.'.config('auth.defaults.passwords').'.expire');
+
+            return (new MailMessage)
+                ->subject('Reset your password — '.config('app.name'))
+                ->greeting("Hi {$user->name},")
+                ->line('We received a request to reset the password for your '.config('app.name').' account.')
+                ->action('Reset password', $resetUrl($user, $token))
+                ->line("This link expires in {$expires} minutes and can be used only once.")
+                ->line('If you did not request a password reset, you can safely ignore this email — your password will not change.');
+        });
+    }
+
+    /**
+     * Production में "log" या "array" mailer = emails असल में जाते ही नहीं (सिर्फ़ file/memory में)।
+     * यह गलती deploy के समय चुपचाप न रह जाए: critical log + /api/v1/health में "mail: fail"।
+     */
+    private function warnAboutFakeMailerInProduction(): void
+    {
+        if ($this->app->isProduction() && in_array(config('mail.default'), ['log', 'array'], true)) {
+            Log::critical('MAIL_MAILER is "'.config('mail.default').'" in production — emails (password reset, verification) are NOT being delivered.');
+        }
     }
 
     /**
@@ -97,6 +139,15 @@ class AppServiceProvider extends ServiceProvider
 
         // Login: एक IP से 10 requests/मिनट (email+IP वाला 5-कोशिश lock LoginRequest में अलग से)
         RateLimiter::for('login', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+
+        // Forgot password: एक IP से 5/मिनट और एक email पर 3/मिनट (inbox spam रोकना)
+        RateLimiter::for('password-email', fn (Request $request) => [
+            Limit::perMinute(5)->by('ip:'.$request->ip()),
+            Limit::perMinute(3)->by('email:'.Str::lower((string) $request->input('email'))),
+        ]);
+
+        // Reset form / link जाँच: token अंदाज़ा लगाने (brute force) से बचाव
+        RateLimiter::for('password-reset', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
 
         RateLimiter::for('verification-notification', fn (Request $request) => Limit::perMinute(6)
             ->by($request->user()?->id ?: $request->ip()));

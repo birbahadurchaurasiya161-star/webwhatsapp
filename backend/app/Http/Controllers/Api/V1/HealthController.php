@@ -13,7 +13,7 @@ use Throwable;
 /**
  * GET /api/v1/health
  *
- * Backend की "सेहत" जाँचता है: Database, Redis और Cache काम कर रहे हैं या नहीं।
+ * Backend की "सेहत" जाँचता है: Database, Redis, Cache और Mail setting ठीक हैं या नहीं।
  * - सब ठीक   → HTTP 200, status = "ok"
  * - कुछ खराब → HTTP 503, status = "degraded"
  *
@@ -33,6 +33,13 @@ class HealthController extends Controller
 
                 if ($value !== 'ok') {
                     throw new \RuntimeException('Cache read/write mismatch.');
+                }
+            }),
+            // Production में log/array mailer = emails असल में नहीं जाते → fail
+            'mail' => $this->check(function () {
+                $mailer = config('mail.default');
+                if (app()->isProduction() && in_array($mailer, ['log', 'array'], true)) {
+                    throw new \RuntimeException("Mailer \"{$mailer}\" does not deliver emails in production.");
                 }
             }),
         ];

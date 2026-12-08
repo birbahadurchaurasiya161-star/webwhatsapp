@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import type { LoginRedirectState } from '@/components/auth/RouteGuards'
 import { FormField } from '@/components/forms/FormField'
-import { AlertIcon, EyeIcon, EyeOffIcon, SpinnerIcon } from '@/components/icons'
+import { AlertIcon, CheckIcon, EyeIcon, EyeOffIcon, SpinnerIcon } from '@/components/icons'
 import { useAuth } from '@/hooks/useAuth'
 import { getErrorMessage, getValidationErrors } from '@/lib/api'
 import { inputClass } from '@/lib/formStyles'
@@ -26,7 +26,7 @@ export function LoginPage() {
   const redirect = (location.state as LoginRedirectState | null) ?? {}
   const { login, sessionExpired } = useAuth()
 
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(redirect.email ?? '')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
@@ -35,6 +35,7 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
 
   const showExpiredNotice = (redirect.reason === 'expired' || sessionExpired) && !formError
+  const successMessage = redirect.reason === 'password-reset' && !formError ? redirect.message : undefined
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -80,6 +81,13 @@ export function LoginPage() {
         <div className="mt-6 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" role="status">
           <AlertIcon className="mt-0.5 size-4 shrink-0" />
           <span>Your session has expired. Please log in again.</span>
+        </div>
+      )}
+
+      {successMessage && (
+        <div className="mt-6 flex items-start gap-2 rounded-lg border border-brand-200 bg-brand-50 p-3 text-sm text-brand-800" role="status">
+          <CheckIcon className="mt-0.5 size-4 shrink-0" />
+          <span>{successMessage}</span>
         </div>
       )}
 
@@ -137,15 +145,20 @@ export function LoginPage() {
           </div>
         </FormField>
 
-        <label className="flex cursor-pointer items-center gap-2.5 text-sm text-slate-700">
-          <input
-            type="checkbox"
-            checked={remember}
-            onChange={(e) => setRemember(e.target.checked)}
-            className="size-4 rounded border-slate-300 accent-brand-600"
-          />
-          Remember me for 30 days
-        </label>
+        <div className="flex items-center justify-between gap-4">
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+              className="size-4 rounded border-slate-300 accent-brand-600"
+            />
+            Remember me for 30 days
+          </label>
+          <Link to="/forgot-password" className="text-sm font-medium text-brand-700 hover:text-brand-800">
+            Forgot password?
+          </Link>
+        </div>
 
         <button
           type="submit"

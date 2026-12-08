@@ -33,3 +33,16 @@ it('returns 401 JSON for /api/v1/user without a token', function () {
         ->assertUnauthorized()
         ->assertJsonPath('message', 'Unauthenticated.');
 });
+
+it('fails the mail check when production uses a fake mailer', function () {
+    app()['env'] = 'production';
+    config(['mail.default' => 'log', 'app.debug' => true]);
+
+    $this->getJson('/api/v1/health')
+        ->assertStatus(503)
+        ->assertJsonPath('checks.mail.status', 'fail')
+        ->assertJsonPath('checks.mail.error', 'Mailer "log" does not deliver emails in production.');
+
+    config(['mail.default' => 'smtp']);
+    $this->getJson('/api/v1/health')->assertJsonPath('checks.mail.status', 'ok');
+});

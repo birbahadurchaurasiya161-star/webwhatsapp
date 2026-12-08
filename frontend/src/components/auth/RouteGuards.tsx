@@ -5,7 +5,10 @@ import { useAuth } from '@/hooks/useAuth'
 
 export interface LoginRedirectState {
   from?: string
-  reason?: 'expired'
+  reason?: 'expired' | 'password-reset'
+  /** Login page पर दिखने वाला success message (जैसे password reset के बाद) */
+  message?: string
+  email?: string
 }
 
 function FullPageLoader() {

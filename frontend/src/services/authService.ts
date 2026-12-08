@@ -6,6 +6,7 @@ import type {
   MessageResponse,
   RegisterPayload,
   RegisterResponse,
+  ResetPasswordPayload,
   WorkspaceDetails,
 } from '@/types/auth'
 
@@ -54,6 +55,26 @@ export const authService = {
   async verifyEmail(userId: string, hash: string, search: string): Promise<MessageResponse> {
     const path = `/auth/email/verify/${encodeURIComponent(userId)}/${encodeURIComponent(hash)}${search}`
     const { data } = await api.get<MessageResponse>(path)
+    return data
+  },
+
+  /** Forgot password — जवाब हमेशा एक जैसा (email registered हो या नहीं) */
+  async forgotPassword(email: string): Promise<MessageResponse> {
+    await ensureCsrfCookie()
+    const { data } = await api.post<MessageResponse>('/auth/forgot-password', { email })
+    return data
+  },
+
+  /** Reset link अभी valid है? (invalid/expired → 422) */
+  async validateResetToken(token: string, email: string): Promise<MessageResponse> {
+    await ensureCsrfCookie()
+    const { data } = await api.post<MessageResponse>('/auth/reset-password/validate', { token, email })
+    return data
+  },
+
+  async resetPassword(payload: ResetPasswordPayload): Promise<MessageResponse> {
+    await ensureCsrfCookie()
+    const { data } = await api.post<MessageResponse>('/auth/reset-password', payload)
     return data
   },
 
