@@ -1,0 +1,15 @@
+# OS / editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.swp
+
+# Secrets (हर folder में)
+.env
+.env.*
+!.env.example
+
+# Dependencies (हर folder में)
+node_modules/
+vendor/
