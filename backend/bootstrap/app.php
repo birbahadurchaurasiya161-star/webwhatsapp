@@ -1,9 +1,11 @@
 <?php
 
+use App\Http\Middleware\SetCurrentTenant;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -16,6 +18,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // Sanctum SPA login: React app (SANCTUM_STATEFUL_DOMAINS) से आने वाली API requests
         // को session cookie + CSRF सुरक्षा मिलती है। Mobile/3rd-party clients token से चलेंगे।
         $middleware->statefulApi();
+
+        // 'tenant' → current workspace set करना (tenant isolation)
+        $middleware->alias(['tenant' => SetCurrentTenant::class]);
+
+        // Route model binding से पहले tenant set हो, ताकि दूसरे tenant का record मिले ही नहीं (404)
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: SetCurrentTenant::class);
 
         // API पर बिना login request आए तो login page पर redirect नहीं,
         // सीधे JSON में 401 Unauthenticated लौटे।

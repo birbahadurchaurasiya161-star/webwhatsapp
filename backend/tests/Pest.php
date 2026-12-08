@@ -1,5 +1,9 @@
 <?php
 
+use App\Enums\TenantUserStatus;
+use App\Models\Role;
+use App\Models\Tenant;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -47,4 +51,44 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/*
+|--------------------------------------------------------------------------
+| Auth / Tenancy helpers
+|--------------------------------------------------------------------------
+| createTenantMember('a@x.test', 'Shop A') → [User, Tenant]
+| User उस tenant का active member बनता है (default role: owner) और वही उसका current workspace।
+| Roles चाहिए, इसलिए test में पहले RoleSeeder चलाएँ।
+*/
+function createTenantMember(
+    string $email,
+    string $business,
+    string $role = Role::OWNER,
+    ?Tenant $tenant = null,
+    string $password = 'Secret@123',
+): array {
+    $user = User::factory()->create(['email' => $email, 'password' => $password]);
+    $tenant ??= Tenant::factory()->create(['name' => $business]);
+
+    $tenant->memberships()->create([
+        'user_id' => $user->id,
+        'role_id' => Role::system($role)->id,
+        'status' => TenantUserStatus::Active,
+        'joined_at' => now(),
+    ]);
+
+    $user->forceFill(['current_tenant_id' => $tenant->id])->save();
+
+    return [$user->fresh(), $tenant];
+}
+
+/**
+ * Test में सारी requests एक ही app instance में चलती हैं — auth guard और session याद रहते हैं।
+ * असली दुनिया में "दूसरा browser / नई request" जैसा बनाने के लिए दोनों भूल जाओ।
+ */
+function freshBrowser(): void
+{
+    app('auth')->forgetGuards();
+    app('session')->driver()->flush();
 }

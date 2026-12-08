@@ -95,6 +95,9 @@ class AppServiceProvider extends ServiceProvider
     {
         RateLimiter::for('register', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
 
+        // Login: एक IP से 10 requests/मिनट (email+IP वाला 5-कोशिश lock LoginRequest में अलग से)
+        RateLimiter::for('login', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+
         RateLimiter::for('verification-notification', fn (Request $request) => Limit::perMinute(6)
             ->by($request->user()?->id ?: $request->ip()));
     }

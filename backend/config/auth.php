@@ -41,6 +41,8 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // "Remember me" cookie कितने मिनट चले (default 30 दिन)। बिना remember me: browser बंद/SESSION_LIFETIME तक।
+            'remember' => (int) env('AUTH_REMEMBER_MINUTES', 43200),
         ],
     ],
 

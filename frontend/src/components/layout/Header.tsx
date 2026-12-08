@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, NavLink } from 'react-router'
+import { Link, NavLink, useNavigate } from 'react-router'
 import { CloseIcon, MenuIcon } from '@/components/icons'
 import { Logo } from '@/components/layout/Logo'
 import { useAuth } from '@/hooks/useAuth'
@@ -70,26 +70,45 @@ export function Header() {
   )
 }
 
-/** Login नहीं → "Start free trial"; login है → नाम + Log out */
+/** Login नहीं → "Log in" + "Start free trial"; login है → Dashboard + नाम + Log out */
 function AccountActions({ onNavigate }: { onNavigate?: () => void }) {
   const { session, loading, logout } = useAuth()
+  const navigate = useNavigate()
 
   if (loading) return <span className="inline-block h-9 w-32" aria-hidden="true" />
 
   if (!session) {
     return (
-      <Link
-        to="/register"
-        onClick={onNavigate}
-        className="inline-flex items-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
-      >
-        Start free trial
-      </Link>
+      <div className="flex items-center gap-2">
+        <Link
+          to="/login"
+          onClick={onNavigate}
+          className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition hover:text-slate-900"
+        >
+          Log in
+        </Link>
+        <Link
+          to="/register"
+          onClick={onNavigate}
+          className="inline-flex items-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
+        >
+          Start free trial
+        </Link>
+      </div>
     )
   }
 
   return (
     <div className="flex items-center gap-3">
+      {session.user.email_verified && (
+        <Link
+          to="/dashboard"
+          onClick={onNavigate}
+          className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
+        >
+          Dashboard
+        </Link>
+      )}
       <div className="text-right leading-tight">
         <p className="text-sm font-medium text-slate-900">{session.user.name}</p>
         <p className="text-xs text-slate-500">{session.tenant?.name}</p>
@@ -107,7 +126,7 @@ function AccountActions({ onNavigate }: { onNavigate?: () => void }) {
         type="button"
         onClick={() => {
           onNavigate?.()
-          void logout()
+          void logout().then(() => navigate('/login', { replace: true }))
         }}
         className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
       >

@@ -66,7 +66,7 @@ export function VerifyEmailPage() {
       <h1 className="mt-6 text-2xl font-semibold tracking-tight text-slate-900">Email verified!</h1>
       <p className="mt-3 text-sm text-slate-600">{state.message} Your workspace is ready.</p>
       <Link
-        to="/"
+        to="/dashboard"
         className="mt-8 inline-flex items-center rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
       >
         Continue

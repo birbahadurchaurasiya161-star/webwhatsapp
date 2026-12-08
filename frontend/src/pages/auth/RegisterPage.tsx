@@ -36,7 +36,7 @@ export function RegisterPage() {
 
   // पहले से login है (और यह form अभी submit नहीं हुआ) → सीधे आगे
   if (session && !submitting && !submitted) {
-    return <Navigate to={session.user.email_verified ? '/' : '/verify-email/notice'} replace />
+    return <Navigate to={session.user.email_verified ? '/dashboard' : '/verify-email/notice'} replace />
   }
 
   const update = (field: keyof RegisterForm) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -229,9 +229,9 @@ export function RegisterPage() {
       </form>
 
       <p className="mt-8 text-center text-sm text-slate-600">
-        Want to look around first?{' '}
-        <Link to="/" className="font-medium text-brand-700 hover:text-brand-800">
-          Back to home
+        Already have an account?{' '}
+        <Link to="/login" className="font-medium text-brand-700 hover:text-brand-800">
+          Log in
         </Link>
       </p>
     </div>

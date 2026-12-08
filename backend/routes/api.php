@@ -2,9 +2,11 @@
 
 use App\Http\Controllers\Api\V1\ApiInfoController;
 use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
+use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\SessionController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -13,6 +15,11 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 | Version prefix (v1) इसलिए रखा है ताकि भविष्य में v2 आए तो
 | पुराने clients (mobile app, tenants के integrations) न टूटें।
+|
+| सुरक्षा की परतें (middleware):
+|   auth:sanctum → login ज़रूरी (नहीं तो 401)
+|   verified     → email verified ज़रूरी (नहीं तो 403)
+|   tenant       → active workspace ज़रूरी + सारी queries सिर्फ़ उसी tenant तक (SetCurrentTenant)
 */
 
 Route::prefix('v1')->name('api.v1.')->group(function () {
@@ -31,6 +38,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             ->middleware('throttle:register')
             ->name('register');
 
+        // Login (एक IP से 10/मिनट; एक email+IP से 5 गलत कोशिशें → 60 सेकंड lock)
+        Route::post('/login', LoginController::class)
+            ->middleware('throttle:login')
+            ->name('login');
+
         // Email वाला link — signed + expiry वाला URL ही चलेगा
         Route::get('/email/verify/{user:ulid}/{hash}', [EmailVerificationController::class, 'verify'])
             ->middleware(['signed:relative', 'throttle:6,1'])
@@ -39,10 +51,28 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::middleware('auth:sanctum')->group(function () {
             Route::get('/me', [SessionController::class, 'me'])->name('me');
             Route::post('/logout', [SessionController::class, 'logout'])->name('logout');
+            Route::post('/logout-other-devices', [SessionController::class, 'logoutOtherDevices'])
+                ->middleware('throttle:6,1')
+                ->name('logout-other-devices');
 
             Route::post('/email/verification-notification', [EmailVerificationController::class, 'resend'])
                 ->middleware('throttle:verification-notification')
                 ->name('verification.send');
+        });
+    });
+
+    /*
+    | Workspaces — login + verified email ज़रूरी
+    */
+    Route::middleware(['auth:sanctum', 'verified'])->group(function () {
+        Route::get('/workspaces', [WorkspaceController::class, 'index'])->name('workspaces.index');
+        Route::post('/workspaces/{tenant}/switch', [WorkspaceController::class, 'switch'])
+            ->middleware('throttle:30,1')
+            ->name('workspaces.switch');
+
+        // Tenant वाले routes — आगे Contacts, Inbox, Campaigns… सब इसी group में आएँगे
+        Route::middleware('tenant')->group(function () {
+            Route::get('/workspace', [WorkspaceController::class, 'show'])->name('workspace.show');
         });
     });
 

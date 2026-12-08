@@ -13,7 +13,7 @@ export function CheckEmailPage() {
   const [sending, setSending] = useState(false)
 
   if (loading) return null
-  if (!session) return <Navigate to="/register" replace />
+  if (!session) return <Navigate to="/login" replace />
   if (session.user.email_verified) return <Navigate to="/verify-email/success" replace />
 
   const email = (location.state as { email?: string } | null)?.email ?? session.user.email
