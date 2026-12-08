@@ -33,4 +33,14 @@ class ContactPolicy extends TenantPolicy
     {
         return $this->check($user, 'contacts.delete', $record);
     }
+
+    public function import(User $user): Response
+    {
+        return $this->check($user, 'contacts.import');
+    }
+
+    public function export(User $user): Response
+    {
+        return $this->check($user, 'contacts.export');
+    }
 }

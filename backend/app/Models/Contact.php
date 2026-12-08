@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * contacts 🏢 — ग्राहक / WhatsApp user। (tenant_id, phone) unique।
  */
 #[Fillable([
-    'tenant_id', 'name', 'phone', 'wa_id', 'email', 'country_code', 'avatar_path',
+    'tenant_id', 'name', 'phone', 'wa_id', 'email', 'company', 'address', 'country_code', 'avatar_path',
     'opt_in_status', 'opted_in_at', 'opted_out_at', 'source', 'custom_attributes',
     'owner_user_id', 'last_message_at',
 ])]
@@ -59,6 +59,12 @@ class Contact extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(Message::class);
+    }
+
+    /** Timeline (नया पहले) @return HasMany<ContactActivity, $this> */
+    public function activities(): HasMany
+    {
+        return $this->hasMany(ContactActivity::class)->latest('id');
     }
 
     /** @return HasMany<CampaignRecipient, $this> */

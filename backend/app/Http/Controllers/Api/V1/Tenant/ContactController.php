@@ -3,48 +3,56 @@
 namespace App\Http\Controllers\Api\V1\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Tenant\ContactImportRequest;
+use App\Http\Requests\Tenant\ContactIndexRequest;
 use App\Http\Requests\Tenant\ContactRequest;
+use App\Http\Resources\Tenant\ContactActivityResource;
 use App\Http\Resources\Tenant\ContactResource;
 use App\Models\Contact;
+use App\Services\Contacts\ContactExporter;
+use App\Services\Contacts\ContactImporter;
+use App\Services\Contacts\ContactService;
+use App\Support\Tenancy\CurrentTenant;
+use App\Support\Tenancy\TenantPermissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * /api/v1/contacts — सिर्फ़ current tenant के contacts।
  *
  * Isolation की परतें: 'tenant' middleware → TenantScope (हर query) → ContactPolicy (record + permission)
- * → ContactRequest (tenant_id कभी input से नहीं, phone unique सिर्फ़ इसी tenant में)।
+ * → ContactRequest (tenant_id कभी input से नहीं, phone/email unique सिर्फ़ इसी tenant में)।
+ * हर बदलाव ContactService से → activity history।
  */
 class ContactController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function __construct(private readonly ContactService $contacts) {}
+
+    public function index(ContactIndexRequest $request, TenantPermissions $permissions): AnonymousResourceCollection
     {
         Gate::authorize('viewAny', Contact::class);
 
-        $search = trim((string) $request->query('search', ''));
+        $contacts = $request->contacts()->paginate($request->perPage())->withQueryString();
 
-        $contacts = Contact::query()
-            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
-                ->where('name', 'like', "%{$search}%")
-                ->orWhere('phone', 'like', "%{$search}%")
-                ->orWhere('email', 'like', "%{$search}%")))
-            ->latest('id')
-            ->paginate(min(100, max(1, (int) $request->query('per_page', 25))));
+        // UI को पता रहे कौन-से buttons दिखाने हैं (असली जाँच हर endpoint पर फिर से होती है)
+        $user = $request->user();
+        $abilities = collect(['create', 'update', 'delete', 'import', 'export'])
+            ->mapWithKeys(fn (string $a) => [$a => $permissions->has($user, "contacts.{$a}")]);
 
-        return ContactResource::collection($contacts);
+        return ContactResource::collection($contacts)->additional(['meta' => ['abilities' => $abilities]]);
     }
 
     public function store(ContactRequest $request): JsonResponse
     {
         Gate::authorize('create', Contact::class);
 
-        // tenant_id नहीं दिया — BelongsToTenant current tenant से भरेगा
-        $contact = Contact::create([
+        $contact = $this->contacts->create([
+            'source' => 'manual',
             ...$request->validated(),
-            'owner_user_id' => $request->user()->getKey(),
-        ]);
+        ], $request->user());
 
         return (new ContactResource($contact->refresh()))->response()->setStatusCode(201);
     }
@@ -53,24 +61,59 @@ class ContactController extends Controller
     {
         Gate::authorize('view', $contact);
 
-        return new ContactResource($contact);
+        return new ContactResource($contact->load('owner')->loadCount(['leads', 'conversations']));
     }
 
     public function update(ContactRequest $request, Contact $contact): ContactResource
     {
         Gate::authorize('update', $contact);
 
-        $contact->update($request->validated());
+        $this->contacts->update($contact, $request->validated(), $request->user());
 
-        return new ContactResource($contact);
+        return new ContactResource($contact->refresh()->load('owner')->loadCount(['leads', 'conversations']));
     }
 
-    public function destroy(Contact $contact): JsonResponse
+    public function destroy(Request $request, Contact $contact): JsonResponse
     {
         Gate::authorize('delete', $contact);
 
-        $contact->delete();
+        $this->contacts->delete($contact, $request->user());
 
         return response()->json(['message' => 'Contact deleted.']);
+    }
+
+    /** GET /contacts/export — वही filters जो list में लगे हैं → CSV */
+    public function export(ContactIndexRequest $request, ContactExporter $exporter): StreamedResponse
+    {
+        Gate::authorize('export', Contact::class);
+
+        return $exporter->download($request->contacts(), app(CurrentTenant::class)->get());
+    }
+
+    /** POST /contacts/import — CSV upload → summary + row-wise errors */
+    public function import(ContactImportRequest $request, ContactImporter $importer): JsonResponse
+    {
+        Gate::authorize('import', Contact::class);
+
+        $result = $importer->import(
+            $request->file('file'),
+            $request->user(),
+            $request->validated('duplicate_action') ?? 'skip',
+            $request->dialCode(),
+        );
+
+        return response()->json(['data' => $result]);
+    }
+
+    /** GET /contacts/{contact}/activities — timeline, नया पहले */
+    public function activities(Request $request, Contact $contact): AnonymousResourceCollection
+    {
+        Gate::authorize('view', $contact);
+
+        $perPage = min(50, max(5, (int) $request->query('per_page', 20)));
+
+        return ContactActivityResource::collection(
+            $contact->activities()->with('user:id,ulid,name')->paginate($perPage)
+        );
     }
 }

@@ -234,14 +234,14 @@ it('cannot move an existing lead to another business\'s contact', function () {
 it('checks phone uniqueness only inside the same business', function () {
     // B के पास +919000000001 है — A में भी वही number हो सकता है? A के पास पहले से है → 422
     $this->actingAs($this->ravi, 'web')
-        ->postJson('/api/v1/contacts', ['phone' => '+919000000001'])
+        ->postJson('/api/v1/contacts', ['name' => 'Test', 'phone' => '+919000000001'])
         ->assertUnprocessable()
         ->assertJsonPath('errors.phone.0', 'A contact with this phone number already exists in your workspace.');
 
     // नया number A में चलेगा, भले B में भी जोड़ा जाए
-    $this->postJson('/api/v1/contacts', ['phone' => '+919222222222'])->assertCreated();
+    $this->postJson('/api/v1/contacts', ['name' => 'Test', 'phone' => '+919222222222'])->assertCreated();
     freshBrowser();
-    $this->actingAs($this->priya, 'web')->postJson('/api/v1/contacts', ['phone' => '+919222222222'])->assertCreated();
+    $this->actingAs($this->priya, 'web')->postJson('/api/v1/contacts', ['name' => 'Test', 'phone' => '+919222222222'])->assertCreated();
 });
 
 /*
@@ -267,7 +267,7 @@ it('limits an agent to what the agent role allows', function () {
     $this->actingAs($this->amit, 'web');
 
     $this->getJson('/api/v1/contacts')->assertOk();
-    $this->postJson('/api/v1/contacts', ['phone' => '+919333333333'])->assertCreated();
+    $this->postJson('/api/v1/contacts', ['name' => 'Test', 'phone' => '+919333333333'])->assertCreated();
     $this->deleteJson("/api/v1/contacts/{$this->a['contacts']}")
         ->assertForbidden()
         ->assertJsonPath('message', 'You do not have permission to perform this action.');

@@ -109,6 +109,14 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->middleware('throttle:60,1')
                 ->name('dashboard');
 
+            // export/import पहले — वरना "export" को {contact} ID समझ लिया जाता
+            Route::get('/contacts/export', [ContactController::class, 'export'])
+                ->middleware('throttle:10,1')
+                ->name('contacts.export');
+            Route::post('/contacts/import', [ContactController::class, 'import'])
+                ->middleware('throttle:10,1')
+                ->name('contacts.import');
+            Route::get('/contacts/{contact}/activities', [ContactController::class, 'activities'])->name('contacts.activities');
             Route::apiResource('contacts', ContactController::class);
             Route::apiResource('leads', LeadController::class);
             Route::apiResource('whatsapp-accounts', WhatsappAccountController::class)->only(['index', 'show']);

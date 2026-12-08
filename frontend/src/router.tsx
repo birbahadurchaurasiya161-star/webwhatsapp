@@ -23,7 +23,6 @@ import {
   BotIcon,
   CardIcon,
   ChartIcon,
-  ContactsIcon,
   InboxIcon,
   MegaphoneIcon,
   PlugIcon,
@@ -32,6 +31,8 @@ import {
 } from '@/components/icons'
 import { DashboardLayout } from '@/layouts/DashboardLayout'
 import { ComingSoonPage } from '@/pages/app/ComingSoonPage'
+import { ContactDetailPage } from '@/pages/app/ContactDetailPage'
+import { ContactsPage } from '@/pages/app/ContactsPage'
 import { DashboardPage } from '@/pages/app/DashboardPage'
 import { SettingsPage } from '@/pages/app/SettingsPage'
 import { TeamPage } from '@/pages/app/TeamPage'
@@ -47,7 +48,6 @@ import { StatusPage } from '@/pages/StatusPage'
 /** Sidebar modules जो अगले steps में बनेंगे (अभी साफ़ "coming soon", कोई नकली data नहीं) */
 const COMING_SOON = [
   { path: 'inbox', title: 'WhatsApp Inbox', icon: InboxIcon, description: 'Reply to customers from one shared team inbox, assign chats and track response times.' },
-  { path: 'contacts', title: 'Contacts', icon: ContactsIcon, description: 'Manage your customer list, import contacts and track WhatsApp opt-ins.' },
   { path: 'leads', title: 'Leads', icon: TargetIcon, description: 'Track every lead through your pipeline — from new to won.' },
   { path: 'campaigns', title: 'Campaigns', icon: MegaphoneIcon, description: 'Send approved WhatsApp template broadcasts to segments of your contacts.' },
   { path: 'automation', title: 'Automation', icon: BotIcon, description: 'Auto-replies, chatbots and workflows that run without your team.' },
@@ -124,6 +124,8 @@ export const router = createBrowserRouter([
     ),
     children: [
       { path: 'dashboard', element: <DashboardPage /> },
+      { path: 'contacts', element: <ContactsPage /> },
+      { path: 'contacts/:id', element: <ContactDetailPage /> },
       { path: 'team', element: <TeamPage /> },
       { path: 'settings', element: <SettingsPage /> },
       ...COMING_SOON.map(({ path, ...props }) => ({ path, element: <ComingSoonPage {...props} /> })),
