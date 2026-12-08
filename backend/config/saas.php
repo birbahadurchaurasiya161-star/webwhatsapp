@@ -10,7 +10,8 @@
 return [
 
     // React app का पता — email के links इसी पर बनते हैं
-    'frontend_url' => rtrim(env('FRONTEND_URL', 'http://localhost:5173'), '/'),
+    // FRONTEND_URL में comma से कई origins (CORS के लिए) हो सकते हैं — email links पहले वाले पर बनते हैं
+    'frontend_url' => rtrim(trim(explode(',', (string) env('FRONTEND_URL', 'http://localhost:5173'))[0]), '/'),
 
     // नए registration को किस plan का trial मिले (subscription_plans.slug)
     'default_plan' => env('SAAS_DEFAULT_PLAN', 'growth'),
