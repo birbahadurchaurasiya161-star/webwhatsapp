@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\V1\ApiInfoController;
+use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
+use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\Auth\SessionController;
 use App\Http\Controllers\Api\V1\HealthController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -13,15 +15,39 @@ use Illuminate\Support\Facades\Route;
 | पुराने clients (mobile app, tenants के integrations) न टूटें।
 */
 
-Route::prefix('v1')->group(function () {
+Route::prefix('v1')->name('api.v1.')->group(function () {
     // GET /api/v1  → API की जानकारी
-    Route::get('/', ApiInfoController::class)->name('api.v1.info');
+    Route::get('/', ApiInfoController::class)->name('info');
 
     // GET /api/v1/health → Database / Redis / Cache की जाँच
-    Route::get('/health', HealthController::class)->name('api.v1.health');
+    Route::get('/health', HealthController::class)->name('health');
 
-    // GET /api/v1/user → login user (Sanctum token ज़रूरी)
-    Route::get('/user', fn (Request $request) => $request->user())
+    /*
+    | Authentication (Laravel Sanctum — React app के लिए session cookie)
+    */
+    Route::prefix('auth')->name('auth.')->group(function () {
+        // नया business register (एक IP से 5/मिनट)
+        Route::post('/register', RegisterController::class)
+            ->middleware('throttle:register')
+            ->name('register');
+
+        // Email वाला link — signed + expiry वाला URL ही चलेगा
+        Route::get('/email/verify/{user:ulid}/{hash}', [EmailVerificationController::class, 'verify'])
+            ->middleware(['signed:relative', 'throttle:6,1'])
+            ->name('verification.verify');
+
+        Route::middleware('auth:sanctum')->group(function () {
+            Route::get('/me', [SessionController::class, 'me'])->name('me');
+            Route::post('/logout', [SessionController::class, 'logout'])->name('logout');
+
+            Route::post('/email/verification-notification', [EmailVerificationController::class, 'resend'])
+                ->middleware('throttle:verification-notification')
+                ->name('verification.send');
+        });
+    });
+
+    // GET /api/v1/user → (पुराना) login user — auth/me इस्तेमाल करें
+    Route::get('/user', [SessionController::class, 'me'])
         ->middleware('auth:sanctum')
-        ->name('api.v1.user');
+        ->name('user');
 });

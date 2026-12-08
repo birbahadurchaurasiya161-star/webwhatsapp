@@ -13,6 +13,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Sanctum SPA login: React app (SANCTUM_STATEFUL_DOMAINS) से आने वाली API requests
+        // को session cookie + CSRF सुरक्षा मिलती है। Mobile/3rd-party clients token से चलेंगे।
+        $middleware->statefulApi();
+
         // API पर बिना login request आए तो login page पर redirect नहीं,
         // सीधे JSON में 401 Unauthenticated लौटे।
         $middleware->redirectGuestsTo(

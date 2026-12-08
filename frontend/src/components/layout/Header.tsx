@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, NavLink } from 'react-router'
 import { CloseIcon, MenuIcon } from '@/components/icons'
 import { Logo } from '@/components/layout/Logo'
+import { useAuth } from '@/hooks/useAuth'
 
 const navItems = [
   { label: 'Home', to: '/' },
@@ -35,12 +36,7 @@ export function Header() {
         </nav>
 
         <div className="hidden md:block">
-          <Link
-            to="/status"
-            className="inline-flex items-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
-          >
-            Check API
-          </Link>
+          <AccountActions />
         </div>
 
         {/* Mobile menu button */}
@@ -64,9 +60,59 @@ export function Header() {
                 {item.label}
               </NavLink>
             ))}
+            <div className="mt-2 border-t border-slate-100 pt-3">
+              <AccountActions onNavigate={() => setOpen(false)} />
+            </div>
           </div>
         </nav>
       )}
     </header>
+  )
+}
+
+/** Login नहीं → "Start free trial"; login है → नाम + Log out */
+function AccountActions({ onNavigate }: { onNavigate?: () => void }) {
+  const { session, loading, logout } = useAuth()
+
+  if (loading) return <span className="inline-block h-9 w-32" aria-hidden="true" />
+
+  if (!session) {
+    return (
+      <Link
+        to="/register"
+        onClick={onNavigate}
+        className="inline-flex items-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
+      >
+        Start free trial
+      </Link>
+    )
+  }
+
+  return (
+    <div className="flex items-center gap-3">
+      <div className="text-right leading-tight">
+        <p className="text-sm font-medium text-slate-900">{session.user.name}</p>
+        <p className="text-xs text-slate-500">{session.tenant?.name}</p>
+      </div>
+      {!session.user.email_verified && (
+        <Link
+          to="/verify-email/notice"
+          onClick={onNavigate}
+          className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 ring-1 ring-amber-200"
+        >
+          Verify email
+        </Link>
+      )}
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate?.()
+          void logout()
+        }}
+        className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+      >
+        Log out
+      </button>
+    </div>
   )
 }
