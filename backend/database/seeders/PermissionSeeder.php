@@ -1,0 +1,94 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Permission;
+use Illuminate\Database\Seeder;
+
+/**
+ * सारी permissions (code में तय)। दोबारा चलाने पर duplicate नहीं बनतीं (updateOrCreate)।
+ */
+class PermissionSeeder extends Seeder
+{
+    /** group => [permission => description] */
+    public const PERMISSIONS = [
+        'workspace' => [
+            'workspace.view' => 'View workspace settings',
+            'workspace.update' => 'Update workspace settings',
+            'workspace.delete' => 'Delete the workspace',
+        ],
+        'members' => [
+            'members.view' => 'View team members',
+            'members.invite' => 'Invite team members',
+            'members.update' => 'Change member roles',
+            'members.remove' => 'Remove team members',
+        ],
+        'roles' => [
+            'roles.manage' => 'Create and edit custom roles',
+        ],
+        'billing' => [
+            'billing.view' => 'View plan and invoices',
+            'billing.manage' => 'Change plan and payment method',
+        ],
+        'whatsapp' => [
+            'whatsapp.view' => 'View connected WhatsApp numbers',
+            'whatsapp.manage' => 'Connect or disconnect WhatsApp numbers',
+        ],
+        'inbox' => [
+            'inbox.view_all' => 'View all conversations',
+            'inbox.view_assigned' => 'View conversations assigned to me',
+            'inbox.reply' => 'Reply to conversations',
+            'inbox.assign' => 'Assign conversations to agents',
+        ],
+        'contacts' => [
+            'contacts.view' => 'View contacts',
+            'contacts.create' => 'Create contacts',
+            'contacts.update' => 'Edit contacts',
+            'contacts.delete' => 'Delete contacts',
+            'contacts.import' => 'Import contacts',
+            'contacts.export' => 'Export contacts',
+        ],
+        'leads' => [
+            'leads.view' => 'View leads',
+            'leads.create' => 'Create leads',
+            'leads.update' => 'Edit leads',
+            'leads.delete' => 'Delete leads',
+        ],
+        'campaigns' => [
+            'campaigns.view' => 'View campaigns',
+            'campaigns.create' => 'Create and edit campaigns',
+            'campaigns.send' => 'Send or schedule campaigns',
+        ],
+        'teams' => [
+            'teams.view' => 'View teams',
+            'teams.manage' => 'Create and edit teams',
+        ],
+        'integrations' => [
+            'integrations.manage' => 'Connect integrations',
+        ],
+        'reports' => [
+            'reports.view' => 'View analytics and reports',
+        ],
+        'audit' => [
+            'audit_logs.view' => 'View audit logs',
+        ],
+    ];
+
+    public function run(): void
+    {
+        foreach (self::PERMISSIONS as $group => $permissions) {
+            foreach ($permissions as $name => $description) {
+                Permission::updateOrCreate(
+                    ['name' => $name],
+                    ['group' => $group, 'description' => $description],
+                );
+            }
+        }
+    }
+
+    /** @return list<string> */
+    public static function all(): array
+    {
+        return array_merge(...array_map('array_keys', array_values(self::PERMISSIONS)));
+    }
+}

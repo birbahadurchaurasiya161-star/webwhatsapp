@@ -2,24 +2,28 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
+/**
+ * php artisan db:seed
+ *
+ * ध्यान दें: Laravel के default WithoutModelEvents trait को हटाया गया है —
+ * हमारे models events पर निर्भर हैं (ULID बनाना, tenant_id भरना, default lead sources)।
+ */
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        // हर environment में ज़रूरी (system data)
+        $this->call([
+            PermissionSeeder::class,
+            RoleSeeder::class,
+            SubscriptionPlanSeeder::class,
         ]);
+
+        // सिर्फ़ local development में demo data
+        if (app()->environment('local')) {
+            $this->call(DemoDataSeeder::class);
+        }
     }
 }

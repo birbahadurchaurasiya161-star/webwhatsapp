@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\OptInStatus;
+use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\HasPublicUlid;
+use Database\Factories\ContactFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+/**
+ * contacts 🏢 — ग्राहक / WhatsApp user। (tenant_id, phone) unique।
+ */
+#[Fillable([
+    'tenant_id', 'name', 'phone', 'wa_id', 'email', 'country_code', 'avatar_path',
+    'opt_in_status', 'opted_in_at', 'opted_out_at', 'source', 'custom_attributes',
+    'owner_user_id', 'last_message_at',
+])]
+class Contact extends Model
+{
+    /** @use HasFactory<ContactFactory> */
+    use BelongsToTenant, HasFactory, HasPublicUlid, SoftDeletes;
+
+    protected function casts(): array
+    {
+        return [
+            'opt_in_status' => OptInStatus::class,
+            'opted_in_at' => 'datetime',
+            'opted_out_at' => 'datetime',
+            'custom_attributes' => 'array',
+            'last_message_at' => 'datetime',
+        ];
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_user_id');
+    }
+
+    /** @return HasMany<Lead, $this> */
+    public function leads(): HasMany
+    {
+        return $this->hasMany(Lead::class);
+    }
+
+    /** @return HasMany<Conversation, $this> */
+    public function conversations(): HasMany
+    {
+        return $this->hasMany(Conversation::class);
+    }
+
+    /** @return HasMany<Message, $this> */
+    public function messages(): HasMany
+    {
+        return $this->hasMany(Message::class);
+    }
+
+    /** @return HasMany<CampaignRecipient, $this> */
+    public function campaignRecipients(): HasMany
+    {
+        return $this->hasMany(CampaignRecipient::class);
+    }
+
+    /** Campaign/marketing message भेज सकते हैं? (opt-out वालों को कभी नहीं) */
+    public function canReceiveMarketing(): bool
+    {
+        return $this->opt_in_status === OptInStatus::OptedIn;
+    }
+}

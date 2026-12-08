@@ -15,7 +15,7 @@ use Tests\TestCase;
 */
 
 pest()->extend(TestCase::class)
- // ->use(RefreshDatabase::class)
+    ->use(RefreshDatabase::class)   // हर test साफ़ database (webwhatsapp_testing) पर
     ->in('Feature');
 
 /*

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\UserStatus;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -30,7 +31,14 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            'status' => UserStatus::Active,
         ];
+    }
+
+    /** Platform owner (super admin) — is_super_admin fillable नहीं, इसलिए afterMaking */
+    public function superAdmin(): static
+    {
+        return $this->afterMaking(fn (User $user) => $user->forceFill(['is_super_admin' => true]));
     }
 
     /**
