@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnforceTenantContext;
 use App\Http\Middleware\SetCurrentTenant;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,7 +20,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // को session cookie + CSRF सुरक्षा मिलती है। Mobile/3rd-party clients token से चलेंगे।
         $middleware->statefulApi();
 
-        // 'tenant' → current workspace set करना (tenant isolation)
+        // हर API request: tenant context strict (tenant सेट न हो तो tenant data खाली) + अंत में साफ़
+        $middleware->api(prepend: [EnforceTenantContext::class]);
+
+        // 'tenant' → membership जाँचकर current workspace set करना (tenant isolation)
         $middleware->alias(['tenant' => SetCurrentTenant::class]);
 
         // Route model binding से पहले tenant set हो, ताकि दूसरे tenant का record मिले ही नहीं (404)

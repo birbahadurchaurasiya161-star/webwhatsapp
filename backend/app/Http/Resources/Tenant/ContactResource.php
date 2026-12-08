@@ -1,0 +1,28 @@
+<?php
+
+namespace App\Http\Resources\Tenant;
+
+use App\Models\Contact;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/** @mixin Contact — public id = ULID; tenant_id / numeric id कभी बाहर नहीं */
+class ContactResource extends JsonResource
+{
+    /** @return array<string, mixed> */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->ulid,
+            'name' => $this->name,
+            'phone' => $this->phone,
+            'email' => $this->email,
+            'country_code' => $this->country_code,
+            'opt_in_status' => $this->opt_in_status?->value,
+            'source' => $this->source,
+            'custom_attributes' => $this->custom_attributes ?? (object) [],
+            'last_message_at' => $this->last_message_at?->toIso8601String(),
+            'created_at' => $this->created_at?->toIso8601String(),
+        ];
+    }
+}

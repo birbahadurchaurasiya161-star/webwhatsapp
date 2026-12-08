@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\User;
 use App\Support\Tenancy\CurrentTenant;
+use App\Support\Tenancy\TenantPermissions;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -26,6 +27,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // हर request/job के लिए एक ही CurrentTenant object (request ख़त्म → साफ़)
         $this->app->scoped(CurrentTenant::class);
+        $this->app->scoped(TenantPermissions::class);
     }
 
     /**

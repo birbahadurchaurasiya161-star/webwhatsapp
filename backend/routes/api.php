@@ -7,6 +7,11 @@ use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\SessionController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\Tenant\ContactController;
+use App\Http\Controllers\Api\V1\Tenant\ConversationController;
+use App\Http\Controllers\Api\V1\Tenant\IntegrationController;
+use App\Http\Controllers\Api\V1\Tenant\LeadController;
+use App\Http\Controllers\Api\V1\Tenant\WhatsappAccountController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -82,9 +87,19 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             ->middleware('throttle:30,1')
             ->name('workspaces.switch');
 
-        // Tenant वाले routes — आगे Contacts, Inbox, Campaigns… सब इसी group में आएँगे
+        /*
+        | Tenant वाले routes — हर route पर:
+        |   'tenant' middleware (membership जाँच + CurrentTenant) → TenantScope → Policy
+        | दूसरे tenant का कोई भी ID → 404। आगे Campaigns, Messages… सब इसी group में।
+        */
         Route::middleware('tenant')->group(function () {
             Route::get('/workspace', [WorkspaceController::class, 'show'])->name('workspace.show');
+
+            Route::apiResource('contacts', ContactController::class);
+            Route::apiResource('leads', LeadController::class);
+            Route::apiResource('whatsapp-accounts', WhatsappAccountController::class)->only(['index', 'show']);
+            Route::apiResource('conversations', ConversationController::class)->only(['index', 'show']);
+            Route::apiResource('integrations', IntegrationController::class)->only(['index', 'show']);
         });
     });
 
