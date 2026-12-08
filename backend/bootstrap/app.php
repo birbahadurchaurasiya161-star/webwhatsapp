@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnforceTenantContext;
+use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\SetCurrentTenant;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -24,10 +25,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->api(prepend: [EnforceTenantContext::class]);
 
         // 'tenant' → membership जाँचकर current workspace set करना (tenant isolation)
-        $middleware->alias(['tenant' => SetCurrentTenant::class]);
+        $middleware->alias([
+            'tenant' => SetCurrentTenant::class,
+            // 'super.admin' → सिर्फ़ platform administrators (Super Admin Panel)
+            'super.admin' => EnsureSuperAdmin::class,
+        ]);
 
         // Route model binding से पहले tenant set हो, ताकि दूसरे tenant का record मिले ही नहीं (404)
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: SetCurrentTenant::class);
+        // Admin routes: पहले super admin जाँच (403), उसके बाद ही records ढूँढे जाएँ
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsureSuperAdmin::class);
 
         // API पर बिना login request आए तो login page पर redirect नहीं,
         // सीधे JSON में 401 Unauthenticated लौटे।

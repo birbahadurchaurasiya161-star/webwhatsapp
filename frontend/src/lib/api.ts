@@ -52,8 +52,15 @@ export function onUnauthorized(handler: (() => void) | null): void {
   unauthorizedHandler = handler
 }
 
+/** Super Admin panel का अलग handler (admin session ख़त्म → /admin/login) */
+let adminUnauthorizedHandler: (() => void) | null = null
+
+export function onAdminUnauthorized(handler: (() => void) | null): void {
+  adminUnauthorizedHandler = handler
+}
+
 // इन URLs का 401 "session ख़त्म" नहीं — login गलत या पहले से guest
-const AUTH_PROBE_URLS = ['/auth/login', '/auth/me', '/auth/register']
+const AUTH_PROBE_URLS = ['/auth/login', '/auth/me', '/auth/register', '/admin/auth/login', '/admin/me']
 
 api.interceptors.response.use(undefined, async (error: unknown) => {
   if (error instanceof AxiosError && error.config) {
@@ -68,7 +75,8 @@ api.interceptors.response.use(undefined, async (error: unknown) => {
     }
 
     if (status === 401 && !AUTH_PROBE_URLS.some((url) => request.url?.startsWith(url))) {
-      unauthorizedHandler?.()
+      if (request.url?.startsWith('/admin/')) adminUnauthorizedHandler?.()
+      else unauthorizedHandler?.()
     }
   }
 

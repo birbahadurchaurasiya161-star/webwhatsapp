@@ -1,6 +1,17 @@
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, Outlet } from 'react-router'
+import { AdminGuestRoute, AdminProtectedRoute } from '@/components/admin/AdminRouteGuards'
 import { GuestRoute, ProtectedRoute } from '@/components/auth/RouteGuards'
+import { AdminAuthProvider } from '@/context/AdminAuthProvider'
+import { AdminLayout } from '@/layouts/AdminLayout'
 import { AppLayout } from '@/layouts/AppLayout'
+import { AdminAuditLogsPage } from '@/pages/admin/AdminAuditLogsPage'
+import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
+import { AdminLoginPage } from '@/pages/admin/AdminLoginPage'
+import { AdminPlansPage } from '@/pages/admin/AdminPlansPage'
+import { AdminSettingsPage } from '@/pages/admin/AdminSettingsPage'
+import { AdminTenantDetailPage } from '@/pages/admin/AdminTenantDetailPage'
+import { AdminTenantsPage } from '@/pages/admin/AdminTenantsPage'
+import { AdminUsersPage } from '@/pages/admin/AdminUsersPage'
 import { AuthLayout } from '@/layouts/AuthLayout'
 import { CheckEmailPage } from '@/pages/auth/CheckEmailPage'
 import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage'
@@ -19,6 +30,38 @@ import { StatusPage } from '@/pages/StatusPage'
  *   ProtectedRoute → login + verified email ज़रूरी (नहीं तो /login)
  */
 export const router = createBrowserRouter([
+  {
+    /*
+     * Super Admin Panel — अलग session provider + layout।
+     * UI guard सिर्फ़ सुविधा के लिए; असली रोक API पर (super.admin middleware → 403)।
+     */
+    path: 'admin',
+    element: (
+      <AdminAuthProvider>
+        <Outlet />
+      </AdminAuthProvider>
+    ),
+    children: [
+      { path: 'login', element: <AdminGuestRoute><AdminLoginPage /></AdminGuestRoute> },
+      {
+        element: (
+          <AdminProtectedRoute>
+            <AdminLayout />
+          </AdminProtectedRoute>
+        ),
+        children: [
+          { index: true, element: <AdminDashboardPage /> },
+          { path: 'businesses', element: <AdminTenantsPage /> },
+          { path: 'businesses/:id', element: <AdminTenantDetailPage /> },
+          { path: 'users', element: <AdminUsersPage /> },
+          { path: 'plans', element: <AdminPlansPage /> },
+          { path: 'audit-logs', element: <AdminAuditLogsPage /> },
+          { path: 'settings', element: <AdminSettingsPage /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
+    ],
+  },
   {
     // Login / sign up / email verification — अलग layout (बिना header/footer)
     element: <AuthLayout />,

@@ -15,6 +15,7 @@ use App\Models\SubscriptionPlan;
 use App\Models\Team;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\SystemSettings;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -43,7 +44,9 @@ class RegisterBusiness
     public function handle(array $data, ?string $ip = null, ?string $userAgent = null): array
     {
         [$user, $tenant] = DB::transaction(function () use ($data, $ip, $userAgent) {
-            $plan = SubscriptionPlan::where('slug', config('saas.default_plan'))->where('is_active', true)->firstOrFail();
+            // Default plan: Super Admin → System Settings (न हो तो config/saas.php)
+            $plan = SubscriptionPlan::where('slug', app(SystemSettings::class)->get('default_plan'))->where('is_active', true)->first()
+                ?? SubscriptionPlan::where('slug', config('saas.default_plan'))->where('is_active', true)->firstOrFail();
             $ownerRole = Role::system(Role::OWNER);
             $trialEndsAt = now()->addDays($plan->trial_days ?: config('saas.trial_days'));
 

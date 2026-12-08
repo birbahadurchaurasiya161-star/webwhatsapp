@@ -1,5 +1,12 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\AdminAuthController;
+use App\Http\Controllers\Api\V1\Admin\AuditLogController as AdminAuditLogController;
+use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Api\V1\Admin\PlanController as AdminPlanController;
+use App\Http\Controllers\Api\V1\Admin\SettingController as AdminSettingController;
+use App\Http\Controllers\Api\V1\Admin\TenantController as AdminTenantController;
+use App\Http\Controllers\Api\V1\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\V1\ApiInfoController;
 use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
@@ -7,6 +14,7 @@ use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\SessionController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\PlatformController;
 use App\Http\Controllers\Api\V1\Tenant\ContactController;
 use App\Http\Controllers\Api\V1\Tenant\ConversationController;
 use App\Http\Controllers\Api\V1\Tenant\IntegrationController;
@@ -100,6 +108,41 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::apiResource('whatsapp-accounts', WhatsappAccountController::class)->only(['index', 'show']);
             Route::apiResource('conversations', ConversationController::class)->only(['index', 'show']);
             Route::apiResource('integrations', IntegrationController::class)->only(['index', 'show']);
+        });
+    });
+
+    // GET /api/v1/platform → public platform settings (नाम, registration खुला है?)
+    Route::get('/platform', PlatformController::class)->name('platform');
+
+    /*
+    | Super Admin Panel — सिर्फ़ is_super_admin users (super.admin middleware → बाकी सबको 403)
+    | Super admin किसी tenant का member नहीं; platform mode में सारे businesses का data।
+    */
+    Route::prefix('admin')->name('admin.')->group(function () {
+        Route::post('/auth/login', [AdminAuthController::class, 'login'])
+            ->middleware('throttle:login')
+            ->name('login');
+
+        Route::middleware(['auth:sanctum', 'super.admin', 'throttle:120,1'])->group(function () {
+            Route::get('/me', [AdminAuthController::class, 'me'])->name('me');
+            Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');
+
+            Route::get('/tenants', [AdminTenantController::class, 'index'])->name('tenants.index');
+            Route::get('/tenants/{tenant}', [AdminTenantController::class, 'show'])->name('tenants.show');
+            Route::patch('/tenants/{tenant}/status', [AdminTenantController::class, 'updateStatus'])->name('tenants.status');
+            Route::patch('/tenants/{tenant}/subscription', [AdminTenantController::class, 'updateSubscription'])->name('tenants.subscription');
+
+            Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
+            Route::patch('/users/{user}/status', [AdminUserController::class, 'updateStatus'])->name('users.status');
+
+            Route::get('/plans', [AdminPlanController::class, 'index'])->name('plans.index');
+            Route::post('/plans', [AdminPlanController::class, 'store'])->name('plans.store');
+            Route::patch('/plans/{plan}', [AdminPlanController::class, 'update'])->name('plans.update');
+
+            Route::get('/settings', [AdminSettingController::class, 'show'])->name('settings.show');
+            Route::put('/settings', [AdminSettingController::class, 'update'])->name('settings.update');
+
+            Route::get('/audit-logs', [AdminAuditLogController::class, 'index'])->name('audit-logs.index');
         });
     });
 

@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -92,6 +93,22 @@ class Tenant extends Model
     public function subscriptions(): HasMany
     {
         return $this->hasMany(Subscription::class);
+    }
+
+    /** सबसे नई subscription = अभी का plan */
+    /** @return HasOne<Subscription, $this> */
+    public function latestSubscription(): HasOne
+    {
+        return $this->hasOne(Subscription::class)->latestOfMany();
+    }
+
+    /** Business का owner (पहली owner membership) */
+    /** @return HasOne<TenantUser, $this> */
+    public function ownerMembership(): HasOne
+    {
+        return $this->hasOne(TenantUser::class)
+            ->whereRelation('role', 'slug', Role::OWNER)
+            ->orderBy('id');
     }
 
     // ---------- CRM ----------

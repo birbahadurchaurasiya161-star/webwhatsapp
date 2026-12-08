@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Resources\TenantResource;
 use App\Http\Resources\UserResource;
+use App\Support\SystemSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 
@@ -19,8 +20,13 @@ use Illuminate\Support\Facades\Auth;
  */
 class RegisterController extends Controller
 {
-    public function __invoke(RegisterRequest $request, RegisterBusiness $registerBusiness): JsonResponse
+    public function __invoke(RegisterRequest $request, RegisterBusiness $registerBusiness, SystemSettings $settings): JsonResponse
     {
+        // Super Admin → System Settings से नए signups बंद किए जा सकते हैं
+        if (! $settings->get('registration_enabled')) {
+            return response()->json(['message' => 'New registrations are currently closed. Please try again later.'], 403);
+        }
+
         ['user' => $user, 'tenant' => $tenant] = $registerBusiness->handle(
             $request->safe()->only(['name', 'business_name', 'email', 'phone', 'password']),
             $request->ip(),

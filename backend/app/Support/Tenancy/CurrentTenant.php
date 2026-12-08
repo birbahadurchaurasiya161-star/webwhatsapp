@@ -54,6 +54,16 @@ class CurrentTenant
         return $this->strict;
     }
 
+    /**
+     * Platform mode — सिर्फ़ EnsureSuperAdmin middleware (super admin जाँचने के बाद) इस्तेमाल करे।
+     * कोई tenant नहीं + strict बंद = सारे tenants का data (platform-wide reports)।
+     */
+    public function enterPlatformMode(): void
+    {
+        $this->tenant = null;
+        $this->strict = false;
+    }
+
     /** Request ख़त्म — सब साफ़ (ताकि अगली request/job में पुराना tenant न रह जाए) */
     public function forget(): void
     {
