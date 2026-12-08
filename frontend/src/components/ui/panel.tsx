@@ -1,9 +1,9 @@
 import { useEffect, useRef, type ComponentType, type ReactNode, type SVGProps } from 'react'
 import { AlertIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, RefreshIcon, SpinnerIcon } from '@/components/icons'
-import { buttonClass } from '@/lib/adminStyles'
+import { buttonClass } from '@/lib/uiStyles'
 import { formatNumber } from '@/lib/format'
 
-/* Super Admin panel के छोटे, दोबारा इस्तेमाल होने वाले UI pieces */
+/* Admin और customer dashboard दोनों के साझा UI pieces (Card, StatCard, states, Modal…) */
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (

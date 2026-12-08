@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\PlatformController;
 use App\Http\Controllers\Api\V1\Tenant\ContactController;
 use App\Http\Controllers\Api\V1\Tenant\ConversationController;
+use App\Http\Controllers\Api\V1\Tenant\DashboardController as TenantDashboardController;
 use App\Http\Controllers\Api\V1\Tenant\IntegrationController;
 use App\Http\Controllers\Api\V1\Tenant\LeadController;
 use App\Http\Controllers\Api\V1\Tenant\WhatsappAccountController;
@@ -102,6 +103,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         */
         Route::middleware('tenant')->group(function () {
             Route::get('/workspace', [WorkspaceController::class, 'show'])->name('workspace.show');
+
+            // Customer dashboard widgets (?from=&to= — business के timezone में)
+            Route::get('/dashboard', TenantDashboardController::class)
+                ->middleware('throttle:60,1')
+                ->name('dashboard');
 
             Route::apiResource('contacts', ContactController::class);
             Route::apiResource('leads', LeadController::class);

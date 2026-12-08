@@ -19,7 +19,22 @@ import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
 import { RegisterPage } from '@/pages/auth/RegisterPage'
 import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage'
-import { DashboardPage } from '@/pages/DashboardPage'
+import {
+  BotIcon,
+  CardIcon,
+  ChartIcon,
+  ContactsIcon,
+  InboxIcon,
+  MegaphoneIcon,
+  PlugIcon,
+  TargetIcon,
+  TemplateIcon,
+} from '@/components/icons'
+import { DashboardLayout } from '@/layouts/DashboardLayout'
+import { ComingSoonPage } from '@/pages/app/ComingSoonPage'
+import { DashboardPage } from '@/pages/app/DashboardPage'
+import { SettingsPage } from '@/pages/app/SettingsPage'
+import { TeamPage } from '@/pages/app/TeamPage'
 import { HomePage } from '@/pages/HomePage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { StatusPage } from '@/pages/StatusPage'
@@ -29,6 +44,19 @@ import { StatusPage } from '@/pages/StatusPage'
  *   GuestRoute     → सिर्फ़ बिना login (login के बाद /dashboard)
  *   ProtectedRoute → login + verified email ज़रूरी (नहीं तो /login)
  */
+/** Sidebar modules जो अगले steps में बनेंगे (अभी साफ़ "coming soon", कोई नकली data नहीं) */
+const COMING_SOON = [
+  { path: 'inbox', title: 'WhatsApp Inbox', icon: InboxIcon, description: 'Reply to customers from one shared team inbox, assign chats and track response times.' },
+  { path: 'contacts', title: 'Contacts', icon: ContactsIcon, description: 'Manage your customer list, import contacts and track WhatsApp opt-ins.' },
+  { path: 'leads', title: 'Leads', icon: TargetIcon, description: 'Track every lead through your pipeline — from new to won.' },
+  { path: 'campaigns', title: 'Campaigns', icon: MegaphoneIcon, description: 'Send approved WhatsApp template broadcasts to segments of your contacts.' },
+  { path: 'automation', title: 'Automation', icon: BotIcon, description: 'Auto-replies, chatbots and workflows that run without your team.' },
+  { path: 'templates', title: 'Templates', icon: TemplateIcon, description: 'Create and submit WhatsApp message templates for Meta approval.' },
+  { path: 'reports', title: 'Reports', icon: ChartIcon, description: 'Detailed reports on campaigns, conversations and team performance.' },
+  { path: 'integrations', title: 'Integrations', icon: PlugIcon, description: 'Connect your WhatsApp number, Facebook and Instagram lead forms, your website and other tools.' },
+  { path: 'billing', title: 'Billing', icon: CardIcon, description: 'See your plan, usage and invoices, and upgrade when you are ready.' },
+]
+
 export const router = createBrowserRouter([
   {
     /*
@@ -85,19 +113,28 @@ export const router = createBrowserRouter([
     ],
   },
   {
+    /*
+     * Customer app (sidebar layout) — login + verified email ज़रूरी।
+     * Data API से tenant-scoped आता है (tenant middleware); UI guard सिर्फ़ सुविधा के लिए।
+     */
+    element: (
+      <ProtectedRoute>
+        <DashboardLayout />
+      </ProtectedRoute>
+    ),
+    children: [
+      { path: 'dashboard', element: <DashboardPage /> },
+      { path: 'team', element: <TeamPage /> },
+      { path: 'settings', element: <SettingsPage /> },
+      ...COMING_SOON.map(({ path, ...props }) => ({ path, element: <ComingSoonPage {...props} /> })),
+    ],
+  },
+  {
     path: '/',
     element: <AppLayout />,
     children: [
       { index: true, element: <HomePage /> },
       { path: 'status', element: <StatusPage /> },
-      {
-        path: 'dashboard',
-        element: (
-          <ProtectedRoute>
-            <DashboardPage />
-          </ProtectedRoute>
-        ),
-      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

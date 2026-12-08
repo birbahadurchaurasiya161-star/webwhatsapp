@@ -25,6 +25,22 @@ class Lead extends Model
     /** @use HasFactory<LeadFactory> */
     use BelongsToTenant, HasFactory, HasPublicUlid, SoftDeletes;
 
+    /**
+     * Status बदलते ही won_at / lost_at अपने-आप — dashboard का "Converted leads" इसी से गिनता है।
+     * (पहले से दी गई तारीख, जैसे import, बनी रहती है।)
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Lead $lead): void {
+            if (! $lead->isDirty('status')) {
+                return;
+            }
+
+            $lead->won_at = $lead->status === LeadStatus::Won ? ($lead->won_at ?? now()) : null;
+            $lead->lost_at = $lead->status === LeadStatus::Lost ? ($lead->lost_at ?? now()) : null;
+        });
+    }
+
     protected function casts(): array
     {
         return [

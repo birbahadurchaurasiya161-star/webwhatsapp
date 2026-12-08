@@ -1,4 +1,4 @@
-/** Admin panel के buttons / selects की classes (components से अलग file — fast refresh के लिए) */
+/** Panels के buttons / selects की classes (components से अलग file — fast refresh के लिए) */
 export function buttonClass(variant: 'primary' | 'secondary' | 'danger' = 'primary'): string {
   const base =
     'inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium shadow-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60'
