@@ -53,7 +53,9 @@ class LeadController extends Controller
 
         return LeadResource::collection($leads)->additional(['meta' => [
             'abilities' => collect(['create', 'update', 'delete', 'assign', 'export'])
-                ->mapWithKeys(fn (string $a) => [$a => $permissions->has($user, "leads.{$a}")]),
+                ->mapWithKeys(fn (string $a) => [$a => $permissions->has($user, "leads.{$a}")])
+                ->put('manage_sources', $permissions->has($user, 'lead_sources.manage'))
+                ->put('view_reports', $permissions->has($user, 'reports.view')),
             'status_counts' => collect(LeadStatus::values())->mapWithKeys(fn ($s) => [$s => (int) ($counts[$s] ?? 0)]),
             'follow_ups' => [
                 'overdue' => (clone $mine)->where('follow_up_at', '<', now())->count(),

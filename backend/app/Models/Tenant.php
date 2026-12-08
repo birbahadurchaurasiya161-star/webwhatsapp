@@ -26,18 +26,22 @@ class Tenant extends Model
     /** @use HasFactory<TenantFactory> */
     use HasFactory, HasPublicUlid, SoftDeletes;
 
-    /** नया tenant बनते ही ये lead sources अपने-आप बनते हैं (DATABASE.md §10) */
+    /** नया tenant बनते ही ये lead sources अपने-आप बनते हैं (is_system — delete नहीं, सिर्फ़ deactivate) */
     public const DEFAULT_LEAD_SOURCES = [
-        ['name' => 'WhatsApp', 'slug' => 'whatsapp', 'type' => LeadSourceType::Whatsapp],
         ['name' => 'Website', 'slug' => 'website', 'type' => LeadSourceType::Website],
-        ['name' => 'Manual', 'slug' => 'manual', 'type' => LeadSourceType::Manual],
+        ['name' => 'Facebook', 'slug' => 'facebook', 'type' => LeadSourceType::FacebookAds],
+        ['name' => 'Instagram', 'slug' => 'instagram', 'type' => LeadSourceType::Instagram],
+        ['name' => 'WhatsApp', 'slug' => 'whatsapp', 'type' => LeadSourceType::Whatsapp],
+        ['name' => 'Google Ads', 'slug' => 'google-ads', 'type' => LeadSourceType::GoogleAds],
+        ['name' => 'YouTube', 'slug' => 'youtube', 'type' => LeadSourceType::Youtube],
+        ['name' => 'Manual Entry', 'slug' => 'manual', 'type' => LeadSourceType::Manual],
     ];
 
     protected static function booted(): void
     {
         static::created(function (Tenant $tenant): void {
             foreach (self::DEFAULT_LEAD_SOURCES as $source) {
-                $tenant->leadSources()->create($source);
+                $tenant->leadSources()->create([...$source, 'is_system' => true]);
             }
         });
     }

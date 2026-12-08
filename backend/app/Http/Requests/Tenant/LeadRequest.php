@@ -36,6 +36,11 @@ class LeadRequest extends FormRequest
         if ($this->filled('email')) {
             $this->merge(['email' => strtolower(trim((string) $this->input('email')))]);
         }
+        foreach (['utm_source', 'utm_medium', 'utm_campaign'] as $field) {
+            if ($this->filled($field)) {
+                $this->merge([$field => mb_strtolower(trim((string) $this->input($field)))]);
+            }
+        }
         foreach (['name', 'company'] as $field) {
             if ($this->filled($field)) {
                 $this->merge([$field => trim(preg_replace('/\s+/', ' ', (string) $this->input($field)))]);
@@ -61,7 +66,12 @@ class LeadRequest extends FormRequest
             'value' => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
             'currency' => ['nullable', 'string', 'size:3'],
             'contact_id' => ['nullable', 'string', TenantRule::exists('contacts', 'ulid')],
-            'lead_source_id' => ['nullable', 'integer', TenantRule::exists('lead_sources', softDeletes: false)],
+            // Active source ही; update में lead का मौजूदा (अब बंद) source रखना ठीक है
+            'lead_source_id' => ['nullable', 'integer', TenantRule::exists('lead_sources', softDeletes: false)
+                ->where(fn ($q) => $q->where('is_active', true)->when($lead?->lead_source_id, fn ($q, int $id) => $q->orWhere('id', $id)))],
+            'utm_source' => ['nullable', 'string', 'max:150'],
+            'utm_medium' => ['nullable', 'string', 'max:150'],
+            'utm_campaign' => ['nullable', 'string', 'max:150'],
             'team_id' => ['nullable', 'integer', TenantRule::exists('teams')],
             'assigned_user_id' => ['nullable', 'string', new ActiveTenantMember],
             'expected_close_date' => ['nullable', 'date_format:Y-m-d'],

@@ -32,6 +32,9 @@ class LeadResource extends JsonResource
             'source' => $this->whenLoaded('source', fn () => $this->source
                 ? ['id' => $this->source->id, 'name' => $this->source->name]
                 : null),
+            'utm_source' => $this->utm_source,
+            'utm_medium' => $this->utm_medium,
+            'utm_campaign' => $this->utm_campaign,
             'assigned_user' => $this->whenLoaded('assignedUser', fn () => $this->assignedUser
                 ? ['id' => $this->assignedUser->ulid, 'name' => $this->assignedUser->name]
                 : null),

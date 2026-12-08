@@ -2,19 +2,21 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { DeleteLeadModal } from '@/components/leads/DeleteLeadModal'
 import { LeadFormModal } from '@/components/leads/LeadFormModal'
-import { AlertIcon, ClockIcon, DownloadIcon, PencilIcon, PlusIcon, SearchIcon, SpinnerIcon, TrashIcon } from '@/components/icons'
+import { AlertIcon, ChartIcon, ClockIcon, CloseIcon, DownloadIcon, PencilIcon, PlusIcon, SearchIcon, SpinnerIcon, TrashIcon } from '@/components/icons'
 import { Card, EmptyBlock, ErrorBlock, LoadingBlock, Notice, PageHeader, Pagination, StatusBadge } from '@/components/ui/panel'
 import { useApiData } from '@/hooks/useApiData'
 import { useLeadLookups } from '@/hooks/useLeadLookups'
 import { getErrorMessage } from '@/lib/api'
 import { formatDate, formatDateTime, formatMoney, formatNumber, pageInfo } from '@/lib/format'
 import { inputClass } from '@/lib/formStyles'
-import { LEAD_STATUSES } from '@/lib/leads'
+import { LEAD_FIELD_LABELS, LEAD_STATUSES } from '@/lib/leads'
 import { buttonClass, selectClass } from '@/lib/uiStyles'
 import { leadService } from '@/services/leadService'
 import type { Lead, LeadFilters } from '@/types/lead'
 
-const FILTER_KEYS = ['search', 'status', 'assigned_to', 'source', 'follow_up', 'created_from', 'created_to', 'sort', 'direction', 'per_page'] as const
+const FILTER_KEYS = ['search', 'status', 'assigned_to', 'source', 'utm_source', 'utm_medium', 'utm_campaign', 'follow_up', 'created_from', 'created_to', 'sort', 'direction', 'per_page'] as const
+
+const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign'] as const
 
 type Dialog = { type: 'form'; lead: Lead | null } | { type: 'delete'; lead: Lead } | null
 
@@ -72,7 +74,8 @@ export function LeadsPage() {
 
   const info = data ? pageInfo(data) : null
   const totalAll = meta ? Object.values(meta.status_counts).reduce((a, b) => a + b, 0) : 0
-  const hasFilters = ['search', 'assigned_to', 'source', 'follow_up', 'created_from', 'created_to'].some((k) => params.get(k))
+  const hasFilters = ['search', 'assigned_to', 'source', 'follow_up', 'created_from', 'created_to', ...UTM_KEYS].some((k) => params.get(k))
+  const utmChips = UTM_KEYS.filter((k) => filters[k])
 
   return (
     <div className="space-y-6">
@@ -81,6 +84,11 @@ export function LeadsPage() {
         description="Track every enquiry from first contact to customer."
         actions={
           <>
+            {(abilities?.view_reports || abilities?.manage_sources) && (
+              <Link to="/leads/sources" className={buttonClass('secondary')}>
+                <ChartIcon className="size-4" /> Sources
+              </Link>
+            )}
             {abilities?.export && (
               <button type="button" onClick={() => void exportCsv()} disabled={exporting} className={buttonClass('secondary')}>
                 {exporting ? <SpinnerIcon className="size-4 animate-spin" /> : <DownloadIcon className="size-4" />} Export
@@ -165,6 +173,19 @@ export function LeadsPage() {
             </div>
           </div>
 
+          {utmChips.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {utmChips.map((k) => (
+                <span key={k} className="inline-flex items-center gap-1 rounded-full bg-brand-50 py-1 pr-1 pl-3 text-xs font-medium text-brand-800">
+                  {LEAD_FIELD_LABELS[k]}: {filters[k]}
+                  <button type="button" onClick={() => update({ [k]: '' })} className="rounded-full p-0.5 hover:bg-brand-100" aria-label={`Remove ${LEAD_FIELD_LABELS[k]} filter`}>
+                    <CloseIcon className="size-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
           {showFilters && (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <select value={filters.assigned_to} onChange={(e) => update({ assigned_to: e.target.value })} className={selectClass} aria-label="Assigned to">
@@ -179,6 +200,7 @@ export function LeadsPage() {
               </select>
               <select value={filters.source} onChange={(e) => update({ source: e.target.value })} className={selectClass} aria-label="Source">
                 <option value="">Any source</option>
+                <option value="none">No source</option>
                 {sources.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}

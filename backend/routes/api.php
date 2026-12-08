@@ -121,7 +121,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::get('/contacts/{contact}/activities', [ContactController::class, 'activities'])->name('contacts.activities');
             Route::apiResource('contacts', ContactController::class);
             // Leads — export पहले (वरना "export" को {lead} ID समझ लिया जाता)
-            Route::get('/lead-sources', LeadSourceController::class)->name('lead-sources.index');
+            Route::get('/lead-sources/report', [LeadSourceController::class, 'report'])->name('lead-sources.report');
+            Route::apiResource('lead-sources', LeadSourceController::class)->except('show');
             Route::get('/leads/export', [LeadController::class, 'export'])
                 ->middleware('throttle:10,1')
                 ->name('leads.export');

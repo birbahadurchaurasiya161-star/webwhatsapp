@@ -26,13 +26,18 @@ use Illuminate\Validation\ValidationException;
 class LeadService
 {
     /** "Updated" activity में दिखने वाले fields (status / assign / follow-up की अपनी activity है) */
-    private const DETAIL_FIELDS = ['name', 'phone', 'email', 'company', 'requirement', 'value', 'lead_source_id', 'expected_close_date', 'lost_reason'];
+    private const DETAIL_FIELDS = ['name', 'phone', 'email', 'company', 'requirement', 'value', 'lead_source_id', 'utm_source', 'utm_medium', 'utm_campaign', 'expected_close_date', 'lost_reason'];
 
     public function __construct(private readonly ContactService $contacts) {}
 
     /** @param  array<string, mixed>  $data */
     public function create(array $data, User $by): Lead
     {
+        // Source नहीं चुना पर utm_source है (fb / google / ig …) → वही source अपने-आप
+        if (empty($data['lead_source_id']) && ! empty($data['utm_source'])) {
+            $data['lead_source_id'] = LeadSource::matchUtm($data['utm_source'])?->getKey();
+        }
+
         return DB::transaction(function () use ($data, $by): Lead {
             $lead = Lead::create([
                 'status' => LeadStatus::New,

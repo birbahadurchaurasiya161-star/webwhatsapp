@@ -85,7 +85,7 @@ it('registers a business with tenant, owner and default workspace', function () 
     expect($team->name)->toBe('General')
         ->and($agent->user_id)->toBe($user->id)
         ->and($agent->teams()->pluck('teams.id')->all())->toBe([$team->id])
-        ->and(countFor(LeadSource::class, $tenant))->toBe(3)
+        ->and(countFor(LeadSource::class, $tenant))->toBe(7)
         ->and(countFor(AuditLog::class, $tenant))->toBe(1);
 
     // Sanctum session login हो गया

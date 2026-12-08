@@ -29,11 +29,11 @@ it('gives public models a ULID while keeping a numeric primary key', function ()
         ->and($contact->getRouteKeyName())->toBe('ulid');
 });
 
-it('creates the three default lead sources for every new tenant', function () {
+it('creates the seven default lead sources for every new tenant', function () {
     $tenant = Tenant::factory()->create();
 
     expect($tenant->leadSources()->pluck('slug')->all())
-        ->toEqualCanonicalizing(['whatsapp', 'website', 'manual']);
+        ->toEqualCanonicalizing(['website', 'facebook', 'instagram', 'whatsapp', 'google-ads', 'youtube', 'manual']);
 });
 
 it('stores WhatsApp access tokens encrypted and never exposes them', function () {

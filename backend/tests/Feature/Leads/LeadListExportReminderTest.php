@@ -83,7 +83,7 @@ it('exports filtered leads of this business only, as CSV', function () {
     Lead::factory()->create(['tenant_id' => $this->shop->id, 'name' => '=cmd|calc', 'status' => 'new']);
 
     $csv = $this->actingAs($this->owner, 'web')->get('/api/v1/leads/export?sort=name')->assertOk()->streamedContent();
-    expect($csv)->toStartWith("\xEF\xBB\xBFName,Mobile,Email,Company,Requirement,Status,Source,\"Assigned to\"")
+    expect($csv)->toStartWith("\xEF\xBB\xBFName,Mobile,Email,Company,Requirement,Status,Source,\"UTM source\",\"UTM medium\",\"UTM campaign\",\"Assigned to\"")
         ->and($csv)->toContain("'=cmd|calc")
         ->and($csv)->toContain('Today Tara')
         ->and($csv)->toContain(',Interested,')
@@ -99,7 +99,7 @@ it('exports filtered leads of this business only, as CSV', function () {
 
 it('lists the business\'s lead sources', function () {
     freshBrowser();
-    $this->actingAs($this->owner, 'web')->getJson('/api/v1/lead-sources')->assertOk()->assertJsonCount(3, 'data');
+    $this->actingAs($this->owner, 'web')->getJson('/api/v1/lead-sources')->assertOk()->assertJsonCount(7, 'data');
 });
 
 it('emails due reminders once, to the assignee, and logs it', function () {

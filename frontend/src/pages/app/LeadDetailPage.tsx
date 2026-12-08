@@ -283,6 +283,20 @@ export function LeadDetailPage() {
                 <dt className="text-slate-500">Source</dt>
                 <dd className="mt-1 text-slate-900">{l.source?.name ?? '—'}</dd>
               </div>
+              {(l.utm_source || l.utm_medium || l.utm_campaign) && (
+                <div className="col-span-2">
+                  <dt className="text-slate-500">Campaign (UTM)</dt>
+                  <dd className="mt-1 flex flex-wrap gap-1.5">
+                    {([['utm_source', l.utm_source], ['utm_medium', l.utm_medium], ['utm_campaign', l.utm_campaign]] as const).map(([k, v]) =>
+                      v ? (
+                        <Link key={k} to={`/leads?${k}=${encodeURIComponent(v)}`} title={LEAD_FIELD_LABELS[k]} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-200">
+                          {LEAD_FIELD_LABELS[k].replace('UTM ', '')}: {v}
+                        </Link>
+                      ) : null,
+                    )}
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt className="text-slate-500">Deal value</dt>
                 <dd className="mt-1 text-slate-900 tabular-nums">{l.value ? formatMoney(Number(l.value), l.currency ?? 'INR') : '—'}</dd>

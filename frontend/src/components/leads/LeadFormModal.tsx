@@ -23,6 +23,9 @@ interface Values {
   assigned_user_id: string
   follow_up_at: string
   reminder: string
+  utm_source: string
+  utm_medium: string
+  utm_campaign: string
 }
 
 type Errors = Partial<Record<keyof Values | 'reminder_at', string>>
@@ -73,7 +76,12 @@ export function LeadFormModal({
     assigned_user_id: lead?.assigned_user?.id ?? '',
     follow_up_at: toLocalInput(lead?.follow_up_at),
     reminder: reminderOffset(lead?.follow_up_at ?? null, lead?.reminder_at ?? null),
+    utm_source: lead?.utm_source ?? '',
+    utm_medium: lead?.utm_medium ?? '',
+    utm_campaign: lead?.utm_campaign ?? '',
   })
+  // Lead का source अब बंद हो तो भी dropdown में रहे (वरना save पर हट जाता)
+  const sourceOptions = lead?.source && !sources.some((s) => s.id === lead.source?.id) ? [...sources, { id: lead.source.id, name: `${lead.source.name} (inactive)` }] : sources
   const [errors, setErrors] = useState<Errors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -101,6 +109,9 @@ export function LeadFormModal({
       lead_source_id: values.lead_source_id ? Number(values.lead_source_id) : null,
       follow_up_at: followUp,
       reminder_at: reminderFrom(followUp, values.reminder),
+      utm_source: values.utm_source.trim() || null,
+      utm_medium: values.utm_medium.trim() || null,
+      utm_campaign: values.utm_campaign.trim() || null,
     }
     if (lead) {
       payload.status = values.status
@@ -166,7 +177,7 @@ export function LeadFormModal({
           <FormField id="lead-lead_source_id" label="Source" error={errors.lead_source_id}>
             <select id="lead-lead_source_id" value={values.lead_source_id} onChange={(e) => set('lead_source_id', e.target.value)} className={`${selectClass} w-full`}>
               <option value="">—</option>
-              {sources.map((s) => (
+              {sourceOptions.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
@@ -234,6 +245,23 @@ export function LeadFormModal({
             </select>
           </FormField>
         </div>
+
+        <details className="group rounded-lg border border-slate-200" open={Boolean(lead?.utm_source || lead?.utm_medium || lead?.utm_campaign)}>
+          <summary className="cursor-pointer px-4 py-2.5 text-sm font-medium text-slate-700 select-none">
+            Campaign tracking (UTM) <span className="font-normal text-slate-400">— optional</span>
+          </summary>
+          <div className="grid gap-4 border-t border-slate-100 p-4 sm:grid-cols-3">
+            <FormField id="lead-utm_source" label="UTM source" error={errors.utm_source} hint="e.g. facebook, google">
+              <input {...field('utm_source')} onChange={(e) => set('utm_source', e.target.value)} maxLength={150} autoComplete="off" />
+            </FormField>
+            <FormField id="lead-utm_medium" label="UTM medium" error={errors.utm_medium} hint="e.g. cpc, social">
+              <input {...field('utm_medium')} onChange={(e) => set('utm_medium', e.target.value)} maxLength={150} autoComplete="off" />
+            </FormField>
+            <FormField id="lead-utm_campaign" label="UTM campaign" error={errors.utm_campaign} hint="e.g. diwali-sale">
+              <input {...field('utm_campaign')} onChange={(e) => set('utm_campaign', e.target.value)} maxLength={150} autoComplete="off" />
+            </FormField>
+          </div>
+        </details>
 
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
           <button type="button" onClick={onClose} className={buttonClass('secondary')}>

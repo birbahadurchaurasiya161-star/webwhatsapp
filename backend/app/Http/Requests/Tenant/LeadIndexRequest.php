@@ -14,7 +14,8 @@ use Illuminate\Validation\Rule;
 /**
  * GET /leads और GET /leads/export — एक जैसे search / filters / sort।
  *
- *   ?search=asha&status=new,contacted&assigned_to=me|unassigned|{user ulid}&source=3
+ *   ?search=asha&status=new,contacted&assigned_to=me|unassigned|{user ulid}&source=3|none
+ *   &utm_source=facebook&utm_medium=cpc&utm_campaign=diwali
  *   &follow_up=overdue|today|upcoming|none&created_from=2026-11-01&created_to=2026-11-30
  *   &sort=follow_up_at&direction=asc&per_page=25
  *
@@ -40,7 +41,10 @@ class LeadIndexRequest extends FormRequest
                 }
             }],
             'assigned_to' => ['nullable', 'string', 'max:40'],
-            'source' => ['nullable', 'integer'],
+            'source' => ['nullable', 'regex:/^(none|\d+)$/'],
+            'utm_source' => ['nullable', 'string', 'max:150'],
+            'utm_medium' => ['nullable', 'string', 'max:150'],
+            'utm_campaign' => ['nullable', 'string', 'max:150'],
             'follow_up' => ['nullable', Rule::in(['overdue', 'today', 'upcoming', 'none'])],
             'created_from' => ['nullable', 'date_format:Y-m-d'],
             'created_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:created_from'],
@@ -82,6 +86,7 @@ class LeadIndexRequest extends FormRequest
                     ->orWhere('email', 'like', $like)
                     ->orWhere('company', 'like', $like)
                     ->orWhere('requirement', 'like', $like)
+                    ->orWhere('utm_campaign', 'like', $like)
                     ->when($phone !== '', fn (Builder $q) => $q->orWhere('phone', 'like', '%'.addcslashes($phone, '%_\\').'%')));
             })
             ->when($withStatus && $statuses !== [], fn (Builder $q) => $q->whereIn('status', $statuses))
@@ -93,7 +98,12 @@ class LeadIndexRequest extends FormRequest
                     default => $q->where('assigned_user_id', User::query()->where('ulid', $who)->value('id') ?? 0),
                 };
             })
-            ->when($data['source'] ?? null, fn (Builder $q, int $source) => $q->where('lead_source_id', $source))
+            ->when($data['source'] ?? null, fn (Builder $q, string $source) => $source === 'none'
+                ? $q->whereNull('lead_source_id')
+                : $q->where('lead_source_id', (int) $source))
+            ->when($data['utm_source'] ?? null, fn (Builder $q, string $v) => $q->where('utm_source', mb_strtolower(trim($v))))
+            ->when($data['utm_medium'] ?? null, fn (Builder $q, string $v) => $q->where('utm_medium', mb_strtolower(trim($v))))
+            ->when($data['utm_campaign'] ?? null, fn (Builder $q, string $v) => $q->where('utm_campaign', mb_strtolower(trim($v))))
             ->when($data['follow_up'] ?? null, function (Builder $q, string $when) use ($tz) {
                 $now = CarbonImmutable::now($tz);
                 [$dayStart, $dayEnd] = [$now->startOfDay()->utc(), $now->endOfDay()->utc()];

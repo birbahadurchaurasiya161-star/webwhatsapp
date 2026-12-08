@@ -15,6 +15,9 @@ export interface Lead {
   currency: string | null
   contact?: { id: string; name: string | null; phone: string; is_customer: boolean } | null
   source?: { id: number; name: string } | null
+  utm_source: string | null
+  utm_medium: string | null
+  utm_campaign: string | null
   assigned_user?: { id: string; name: string } | null
   created_by?: { id: string; name: string } | null
   expected_close_date: string | null
@@ -36,6 +39,8 @@ export interface LeadAbilities {
   delete: boolean
   assign: boolean
   export: boolean
+  manage_sources: boolean
+  view_reports: boolean
 }
 
 export interface LeadList {
@@ -52,6 +57,9 @@ export interface LeadFilters {
   status?: string
   assigned_to?: string
   source?: string
+  utm_source?: string
+  utm_medium?: string
+  utm_campaign?: string
   follow_up?: string
   created_from?: string
   created_to?: string
@@ -75,12 +83,53 @@ export interface LeadInput {
   assigned_user_id?: string | null
   follow_up_at?: string | null
   reminder_at?: string | null
+  utm_source?: string | null
+  utm_medium?: string | null
+  utm_campaign?: string | null
 }
+
+export type LeadSourceType =
+  | 'whatsapp'
+  | 'website'
+  | 'facebook_ads'
+  | 'instagram'
+  | 'google_ads'
+  | 'youtube'
+  | 'import'
+  | 'api'
+  | 'manual'
+  | 'other'
 
 export interface LeadSource {
   id: number
   name: string
-  type: string | null
+  slug?: string
+  type?: LeadSourceType | null
+  is_system?: boolean
+  is_active?: boolean
+  leads_count?: number | null
+}
+
+export interface LeadSourceInput {
+  name?: string
+  type?: LeadSourceType
+  is_active?: boolean
+}
+
+export interface SourceMetrics {
+  total: number
+  open: number
+  converted: number
+  lost: number
+  conversion_rate: number
+  converted_value: number
+}
+
+export interface LeadSourceReport {
+  data: (SourceMetrics & { id: number; name: string; type: LeadSourceType | null; is_system: boolean; is_active: boolean })[]
+  unattributed: SourceMetrics
+  totals: SourceMetrics
+  utm: Record<'sources' | 'mediums' | 'campaigns', (SourceMetrics & { value: string })[]>
 }
 
 export interface LeadNote {

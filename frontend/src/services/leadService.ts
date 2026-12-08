@@ -1,5 +1,5 @@
 import { api, ensureCsrfCookie } from '@/lib/api'
-import type { Lead, LeadActivity, LeadFilters, LeadInput, LeadList, LeadNote, LeadSource, Paged } from '@/types/lead'
+import type { Lead, LeadActivity, LeadFilters, LeadInput, LeadList, LeadNote, LeadSource, LeadSourceInput, LeadSourceReport, Paged } from '@/types/lead'
 
 function clean(filters: LeadFilters): Record<string, string | number> {
   return Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== undefined && v !== '' && v !== null)) as Record<
@@ -76,9 +76,32 @@ export const leadService = {
     await api.delete(`/leads/${id}/notes/${noteId}`)
   },
 
-  async sources(): Promise<LeadSource[]> {
-    const { data } = await api.get<{ data: LeadSource[] }>('/lead-sources')
+  /** all=true → बंद sources + leads_count भी (lead_sources.manage) */
+  async sources(all = false): Promise<LeadSource[]> {
+    const { data } = await api.get<{ data: LeadSource[] }>('/lead-sources', { params: all ? { all: 1 } : {} })
     return data.data
+  },
+
+  async createSource(input: LeadSourceInput): Promise<LeadSource> {
+    await ensureCsrfCookie()
+    const { data } = await api.post<{ data: LeadSource }>('/lead-sources', input)
+    return data.data
+  },
+
+  async updateSource(id: number, input: LeadSourceInput): Promise<LeadSource> {
+    await ensureCsrfCookie()
+    const { data } = await api.patch<{ data: LeadSource }>(`/lead-sources/${id}`, input)
+    return data.data
+  },
+
+  async deleteSource(id: number): Promise<void> {
+    await ensureCsrfCookie()
+    await api.delete(`/lead-sources/${id}`)
+  },
+
+  async sourceReport(range: { from?: string; to?: string }): Promise<LeadSourceReport> {
+    const { data } = await api.get<LeadSourceReport>('/lead-sources/report', { params: clean(range as LeadFilters) })
+    return data
   },
 
   /** CSV (current filters के साथ) → browser download */

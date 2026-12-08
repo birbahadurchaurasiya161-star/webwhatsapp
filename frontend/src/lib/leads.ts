@@ -1,5 +1,5 @@
 /** Leads module के labels / helpers (components से अलग file — fast refresh के लिए) */
-import type { LeadStatus } from '@/types/lead'
+import type { LeadSourceType, LeadStatus } from '@/types/lead'
 
 export const LEAD_STATUSES: { value: LeadStatus; label: string }[] = [
   { value: 'new', label: 'New' },
@@ -31,6 +31,9 @@ export const LEAD_FIELD_LABELS: Record<string, string> = {
   requirement: 'Requirement',
   value: 'Deal value',
   source: 'Source',
+  utm_source: 'UTM source',
+  utm_medium: 'UTM medium',
+  utm_campaign: 'UTM campaign',
   expected_close_date: 'Expected close',
   lost_reason: 'Lost reason',
   status: 'Status',
@@ -61,4 +64,22 @@ export function reminderOffset(followUp: string | null, reminder: string | null)
 export function reminderFrom(followUpIso: string | null, offset: string): string | null {
   if (!followUpIso || offset === '') return null
   return new Date(new Date(followUpIso).getTime() - Number(offset) * 60000).toISOString()
+}
+
+/** Lead source का channel (type) — custom source बनाते समय चुनें */
+export const SOURCE_TYPES: { value: LeadSourceType; label: string }[] = [
+  { value: 'website', label: 'Website' },
+  { value: 'facebook_ads', label: 'Facebook' },
+  { value: 'instagram', label: 'Instagram' },
+  { value: 'whatsapp', label: 'WhatsApp' },
+  { value: 'google_ads', label: 'Google Ads' },
+  { value: 'youtube', label: 'YouTube' },
+  { value: 'manual', label: 'Manual / offline' },
+  { value: 'import', label: 'Import' },
+  { value: 'api', label: 'API / integration' },
+  { value: 'other', label: 'Other' },
+]
+
+export function sourceTypeLabel(type: string | null | undefined): string {
+  return SOURCE_TYPES.find((t) => t.value === type)?.label ?? 'Other'
 }

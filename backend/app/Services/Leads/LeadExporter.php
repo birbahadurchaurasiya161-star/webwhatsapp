@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class LeadExporter
 {
-    public const HEADERS = ['Name', 'Mobile', 'Email', 'Company', 'Requirement', 'Status', 'Source', 'Assigned to', 'Value', 'Follow-up', 'Created at'];
+    public const HEADERS = ['Name', 'Mobile', 'Email', 'Company', 'Requirement', 'Status', 'Source', 'UTM source', 'UTM medium', 'UTM campaign', 'Assigned to', 'Value', 'Follow-up', 'Created at'];
 
     /** @param  Builder<Lead>  $query */
     public function download(Builder $query, Tenant $tenant): StreamedResponse
@@ -48,6 +48,9 @@ class LeadExporter
                 ContactExporter::safe($lead->requirement),
                 $lead->status?->label(),
                 ContactExporter::safe($lead->source?->name),
+                ContactExporter::safe($lead->utm_source),
+                ContactExporter::safe($lead->utm_medium),
+                ContactExporter::safe($lead->utm_campaign),
                 ContactExporter::safe($lead->assignedUser?->name),
                 $lead->value,
                 $lead->follow_up_at?->setTimezone($timezone)->format('Y-m-d H:i'),

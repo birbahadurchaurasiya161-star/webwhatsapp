@@ -56,6 +56,9 @@ class PermissionSeeder extends Seeder
             'leads.assign' => 'Assign leads to team members',
             'leads.export' => 'Export leads',
         ],
+        'lead_sources' => [
+            'lead_sources.manage' => 'Create and edit custom lead sources',
+        ],
         'campaigns' => [
             'campaigns.view' => 'View campaigns',
             'campaigns.create' => 'Create and edit campaigns',

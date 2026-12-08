@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * leads 🏢 — Sales opportunity। अपनी जानकारी (name, phone…) के साथ; contact Convert पर जुड़ता है।
  */
 #[Fillable([
-    'tenant_id', 'contact_id', 'lead_source_id', 'name', 'phone', 'email', 'company', 'requirement',
+    'tenant_id', 'contact_id', 'lead_source_id', 'utm_source', 'utm_medium', 'utm_campaign', 'name', 'phone', 'email', 'company', 'requirement',
     'status', 'value', 'currency', 'assigned_user_id', 'team_id', 'created_by', 'expected_close_date',
     'follow_up_at', 'reminder_at', 'reminder_sent_at', 'converted_at', 'lost_at', 'lost_reason',
     'custom_attributes',
