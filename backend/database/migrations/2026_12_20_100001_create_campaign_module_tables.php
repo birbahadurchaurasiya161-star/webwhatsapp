@@ -74,6 +74,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('campaign_recipients', function (Blueprint $table) {
+            // MySQL tenant_id foreign key के लिए अब इसी composite index का इस्तेमाल करता है (अपना implicit index हटा देता है) —
+            // पहले tenant_id का अपना index वापस, फिर composite हटाओ (वरना error 1553)
+            $table->index('tenant_id', 'campaign_recipients_tenant_id_foreign');
             $table->dropIndex(['tenant_id', 'contact_id', 'sent_at']);
             $table->dropColumn(['skip_reason', 'error_message', 'replied_at']);
         });

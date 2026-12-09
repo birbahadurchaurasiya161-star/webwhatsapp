@@ -3,10 +3,13 @@
 use App\Enums\ConversationStatus;
 use App\Enums\LeadStatus;
 use App\Models\Agent;
+use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Lead;
 use App\Models\LeadSource;
+use App\Models\Message;
 use App\Models\Role;
+use App\Models\Task;
 use App\Models\Tenant;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -145,7 +148,7 @@ it('limits an agent to their own conversations and hides agent performance', fun
 
     expect($data['conversations'])->toMatchArray(['scope' => 'assigned', 'value' => 2, 'unassigned' => null])
         ->and($data['agents'])->toBeNull()
-        ->and($data['access'])->toBe(['leads' => true, 'conversations' => 'assigned', 'reports' => false, 'tasks' => true])
+        ->and($data['access'])->toBe(['leads' => true, 'conversations' => 'assigned', 'reports' => false, 'tasks' => true, 'contacts' => true])
         ->and($data['leads']['total'])->toBe(2);   // leads.view_all नहीं → सिर्फ़ उसे assign हुई 2 leads
 });
 
@@ -185,4 +188,111 @@ it('stamps converted_at when a lead is marked converted so it counts as converte
     $this->patchJson("/api/v1/leads/{$lead->ulid}", ['status' => 'lost'])->assertOk();
     expect($lead->fresh())->converted_at->toBeNull()->lost_at->not->toBeNull();
     expect($this->getJson('/api/v1/dashboard')->json('data.leads.converted.value'))->toBe(1);
+});
+
+/*
+| Step 30 — contacts, WhatsApp message statistics, pending follow-ups, recent activities
+*/
+
+function messageAt(Conversation $conversation, string $direction, string $status, string $at, array $extra = []): Message
+{
+    return Message::factory()->create([
+        'conversation_id' => $conversation->id,
+        'direction' => $direction,
+        'status' => $status,
+        'created_at' => Carbon::parse($at, 'Asia/Kolkata')->utc(),
+        ...$extra,
+    ]);
+}
+
+it('counts contacts the user can see, new in the period and opt-in state', function () {
+    Contact::factory()->create(['tenant_id' => $this->shop->id, 'created_at' => now()->subDays(2), 'owner_user_id' => $this->agentUser->id]);
+    Contact::factory()->create(['tenant_id' => $this->shop->id, 'created_at' => now()->subDays(45), 'opt_in_status' => 'opted_out', 'customer_since' => now()->subDays(45)]);
+    Contact::factory()->create(['tenant_id' => $this->otherShop->id, 'created_at' => now()->subDay()]);
+    $base = Contact::withoutTenantScope()->where('tenant_id', $this->shop->id)->count();   // conversations ने भी contacts बनाए
+
+    $owner = $this->actingAs($this->owner, 'web')->getJson('/api/v1/dashboard')->json('data.contacts');
+    expect($owner['total'])->toBe($base)
+        ->and($owner['opted_out'])->toBe(1)
+        ->and($owner['customers'])->toBe(1)
+        ->and($owner['new']['value'])->toBe(Contact::withoutTenantScope()->where('tenant_id', $this->shop->id)->where('created_at', '>=', Carbon::parse('2026-05-17', 'Asia/Kolkata')->utc())->count());
+
+    // Agent (contacts.view_all नहीं) → सिर्फ़ अपने
+    freshBrowser();
+    expect($this->actingAs($this->agentUser, 'web')->getJson('/api/v1/dashboard')->json('data.contacts.total'))->toBe(1);
+});
+
+it('reports WhatsApp message statistics from real message statuses', function () {
+    $conv = Conversation::withoutTenantScope()->where('tenant_id', $this->shop->id)->where('assigned_agent_id', $this->agent->id)->first();
+    $unassigned = Conversation::withoutTenantScope()->where('tenant_id', $this->shop->id)->whereNull('assigned_agent_id')->first();
+
+    messageAt($conv, 'outbound', 'read', '2026-06-14 10:00', ['campaign_id' => null]);
+    messageAt($conv, 'outbound', 'delivered', '2026-06-14 11:00');
+    messageAt($conv, 'outbound', 'sent', '2026-06-13 10:00');
+    messageAt($conv, 'outbound', 'failed', '2026-06-13 10:00');
+    messageAt($conv, 'outbound', 'queued', '2026-06-15 11:00');
+    messageAt($conv, 'inbound', 'received', '2026-06-15 00:10');   // IST में आज (UTC में कल)
+    messageAt($unassigned, 'inbound', 'received', '2026-06-14 09:00');
+    messageAt($unassigned, 'outbound', 'delivered', '2026-05-01 10:00');   // पिछली अवधि
+    messageAt(Conversation::withoutTenantScope()->where('tenant_id', $this->otherShop->id)->first(), 'outbound', 'read', '2026-06-14 10:00');
+
+    $m = $this->actingAs($this->owner, 'web')->getJson('/api/v1/dashboard')->assertOk()->json('data.messages');
+
+    expect($m)->toMatchArray([
+        'outbound' => ['value' => 5, 'previous' => 1],
+        'received' => ['value' => 2, 'previous' => 0],
+        'sent' => 3,
+        'delivered' => 2,
+        'read' => 1,
+        'failed' => 1,
+        'pending' => 1,
+        'delivery_rate' => 66.7,
+        'read_rate' => 50,
+    ])
+        ->and($m['trend']['points'])->toHaveCount(30)
+        ->and(collect($m['trend']['points'])->firstWhere('date', '2026-06-15'))->toBe(['date' => '2026-06-15', 'sent' => 1, 'received' => 1])
+        ->and(collect($m['trend']['points'])->sum('sent'))->toBe(5);
+
+    // Agent → सिर्फ़ अपनी chats के messages
+    freshBrowser();
+    $agent = $this->actingAs($this->agentUser, 'web')->getJson('/api/v1/dashboard')->json('data.messages');
+    expect($agent['received']['value'])->toBe(1)->and($agent['outbound']['previous'])->toBe(0);
+});
+
+it('counts pending follow-ups for the team or only my own', function () {
+    leadAt($this->shop, '2026-06-01 10:00', ['follow_up_at' => now()->subDay(), 'assigned_user_id' => $this->agentUser->id]);
+    leadAt($this->shop, '2026-06-01 10:00', ['follow_up_at' => now()->addDays(2)]);
+    leadAt($this->shop, '2026-06-01 10:00', ['follow_up_at' => now()->subDay(), 'status' => LeadStatus::Lost, 'lost_at' => now()]);   // बंद — नहीं गिनी
+    Task::factory()->create(['tenant_id' => $this->shop->id, 'assigned_user_id' => $this->agentUser->id, 'due_at' => now()->subHour()]);
+    Task::factory()->create(['tenant_id' => $this->shop->id, 'assigned_user_id' => $this->owner->id, 'due_at' => now()->addDay()]);
+
+    expect($this->actingAs($this->owner, 'web')->getJson('/api/v1/dashboard')->json('data.pending_follow_ups'))
+        ->toBe(['scope' => 'team', 'total' => 4, 'overdue' => 2, 'leads' => 2, 'tasks' => 2]);
+
+    freshBrowser();
+    expect($this->actingAs($this->agentUser, 'web')->getJson('/api/v1/dashboard')->json('data.pending_follow_ups'))
+        ->toBe(['scope' => 'mine', 'total' => 2, 'overdue' => 2, 'leads' => 1, 'tasks' => 1]);
+});
+
+it('lists recent lead and contact activity in the period, only for visible records', function () {
+    $this->actingAs($this->owner, 'web');
+    $this->postJson('/api/v1/contacts', ['name' => 'Ravi Kumar', 'phone' => '+919876500001'])->assertCreated();
+    $mine = leadAt($this->shop, '2026-06-14 10:00', ['assigned_user_id' => $this->agentUser->id]);
+    $this->patchJson("/api/v1/leads/{$mine->ulid}", ['status' => 'contacted'])->assertOk();
+    $hidden = leadAt($this->shop, '2026-06-14 10:00');
+    $this->patchJson("/api/v1/leads/{$hidden->ulid}", ['status' => 'qualified'])->assertOk();
+
+    $items = $this->getJson('/api/v1/dashboard')->json('data.activities');
+    expect(collect($items)->pluck('subject_type')->unique()->sort()->values()->all())->toBe(['contact', 'lead'])
+        ->and(collect($items)->firstWhere('subject_type', 'contact')['subject_name'])->toBe('Ravi Kumar')
+        ->and($items[0]['user'])->not->toBeNull();
+
+    // Agent: अपनी lead की activity दिखे, दूसरी नहीं, owner के contact की भी नहीं
+    freshBrowser();
+    $agent = collect($this->actingAs($this->agentUser, 'web')->getJson('/api/v1/dashboard')->json('data.activities'));
+    expect($agent->pluck('subject_id')->unique()->values()->all())->toBe([$mine->ulid]);
+
+    // अवधि के बाहर → नहीं
+    freshBrowser();
+    expect($this->actingAs($this->owner, 'web')->getJson('/api/v1/dashboard?from=2026-01-01&to=2026-01-31')->json('data.activities'))->toBe([]);
 });

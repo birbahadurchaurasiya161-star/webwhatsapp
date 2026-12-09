@@ -9,9 +9,13 @@ use App\Enums\TaskStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\DashboardRequest;
 use App\Models\Agent;
+use App\Models\Contact;
+use App\Models\ContactActivity;
 use App\Models\Conversation;
 use App\Models\Lead;
+use App\Models\LeadActivity;
 use App\Models\LeadSource;
+use App\Models\Message;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\Tenancy\TenantPermissions;
@@ -27,6 +31,8 @@ use Illuminate\Http\JsonResponse;
  *  - leads.view                       → lead widgets, sources, trend
  *  - inbox.view_all / view_assigned   → WhatsApp conversations (agent को सिर्फ़ अपनी chats)
  *  - reports.view                     → agent performance (owner/admin/manager)
+ *  - contacts.view                    → contact widgets, contact activity
+ *  - inbox.* (वही scope)              → WhatsApp message statistics + chart
  * जिस widget की permission नहीं, वह null आता है (UI "no access" दिखाता है)।
  *
  * हर गिनती के साथ "previous" = ठीक पहले की उतनी ही लंबी अवधि (तुलना के लिए)।
@@ -70,6 +76,8 @@ class DashboardController extends Controller
         };
         $canReports = $permissions->has($user, 'reports.view');
         $canTasks = $permissions->has($user, 'tasks.view');
+        $canContacts = $permissions->has($user, 'contacts.view');
+        $tz = $request->timezone();
 
         return response()->json([
             'data' => [
@@ -87,11 +95,16 @@ class DashboardController extends Controller
                 'conversations' => $conversationScope ? $this->conversationStats($period, $previous, $conversationScope, $user) : null,
                 'agents' => $canReports ? $this->agentPerformance($period) : null,
                 'follow_ups' => ($canTasks || $canLeads) ? $this->followUps($user, $canTasks, $canLeads, $request->timezone()) : null,
+                'pending_follow_ups' => ($canTasks || $canLeads) ? $this->pendingFollowUps($user, $canTasks, $canLeads) : null,
+                'contacts' => $canContacts ? $this->contactStats($user, $period, $previous) : null,
+                'messages' => $conversationScope ? $this->messageStats($this->messages($conversationScope, $user), $period, $previous, $from, $to, $tz) : null,
+                'activities' => ($canLeads || $canContacts) ? $this->recentActivities($user, $canLeads, $canContacts, $period) : null,
                 'access' => [
                     'leads' => $canLeads,
                     'conversations' => $conversationScope,
                     'reports' => $canReports,
                     'tasks' => $canTasks,
+                    'contacts' => $canContacts,
                 ],
                 'generated_at' => now()->toIso8601String(),
             ],
@@ -345,5 +358,218 @@ class DashboardController extends Controller
         }
 
         return ['tasks' => $tasks, 'leads' => $leads];
+    }
+
+    /**
+     * Contacts — कुल (जो इस user को दिखते हैं), इस अवधि में नए, opt-in स्थिति।
+     *
+     * @param  array{0: CarbonImmutable, 1: CarbonImmutable}  $period
+     * @param  array{0: CarbonImmutable, 1: CarbonImmutable}  $previous
+     * @return array<string, mixed>
+     */
+    private function contactStats(User $user, array $period, array $previous): array
+    {
+        $contacts = fn (): Builder => Contact::query()->visibleTo($user);
+        $optIn = $contacts()->toBase()->selectRaw('opt_in_status, count(*) as c')->groupBy('opt_in_status')->pluck('c', 'opt_in_status');
+
+        return [
+            'total' => $contacts()->count(),
+            'new' => [
+                'value' => $contacts()->whereBetween('created_at', $period)->count(),
+                'previous' => $contacts()->whereBetween('created_at', $previous)->count(),
+            ],
+            'customers' => $contacts()->whereNotNull('customer_since')->count(),
+            'opted_in' => (int) ($optIn['opted_in'] ?? 0),
+            'opted_out' => (int) ($optIn['opted_out'] ?? 0),
+        ];
+    }
+
+    /**
+     * Pending follow-ups — अभी खुले काम: open leads जिन पर follow-up date लगी है + open tasks।
+     * leads.view_all वाले (owner/admin/manager) → पूरी team; बाकी → सिर्फ़ अपने।
+     *
+     * @return array<string, mixed>
+     */
+    private function pendingFollowUps(User $user, bool $canTasks, bool $canLeads): array
+    {
+        $team = Lead::seesAll($user);
+
+        $leads = $canLeads
+            ? fn (): Builder => Lead::query()->visibleTo($user)->whereIn('status', LeadStatus::openValues())->whereNotNull('follow_up_at')
+            : null;
+        $tasks = $canTasks
+            ? fn (): Builder => Task::query()
+                ->whereIn('status', TaskStatus::openValues())
+                ->when(! $team, fn (Builder $q) => $q->where('assigned_user_id', $user->getKey()))
+            : null;
+
+        $leadCount = $leads ? $leads()->count() : 0;
+        $taskCount = $tasks ? $tasks()->count() : 0;
+
+        return [
+            'scope' => $team ? 'team' : 'mine',
+            'total' => $leadCount + $taskCount,
+            'overdue' => ($leads ? $leads()->where('follow_up_at', '<', now())->count() : 0)
+                + ($tasks ? $tasks()->where('due_at', '<', now())->count() : 0),
+            'leads' => $leads ? $leadCount : null,
+            'tasks' => $tasks ? $taskCount : null,
+        ];
+    }
+
+    /** @return Builder<Message> WhatsApp messages — inbox scope वाला agent सिर्फ़ अपनी chats के */
+    private function messages(string $scope, User $user): Builder
+    {
+        $query = Message::query();
+        if ($scope === 'assigned') {
+            $query->whereIn('conversation_id', Conversation::query()
+                ->whereIn('assigned_agent_id', Agent::query()->where('user_id', $user->getKey())->select('id'))
+                ->select('id'));
+        }
+
+        return $query;
+    }
+
+    /**
+     * WhatsApp message statistics — सब कुछ messages table के असली status से (जो Meta webhooks भरते हैं)।
+     * sent = WhatsApp ने लिया (sent + delivered + read), delivered = delivered + read।
+     *
+     * @param  Builder<Message>  $base
+     * @param  array{0: CarbonImmutable, 1: CarbonImmutable}  $period
+     * @param  array{0: CarbonImmutable, 1: CarbonImmutable}  $previous
+     * @return array<string, mixed>
+     */
+    private function messageStats(Builder $base, array $period, array $previous, CarbonImmutable $from, CarbonImmutable $to, string $tz): array
+    {
+        $q = fn (): Builder => (clone $base);
+        $byStatus = $q()->toBase()->where('direction', 'outbound')->whereBetween('created_at', $period)
+            ->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status');
+        $sum = fn (string ...$statuses): int => array_sum(array_map(fn ($s) => (int) ($byStatus[$s] ?? 0), $statuses));
+
+        $sent = $sum('sent', 'delivered', 'read');
+        $delivered = $sum('delivered', 'read');
+        $read = $sum('read');
+        $failed = $sum('failed');
+        $pending = $sum('queued', 'accepted');
+        $count = fn (string $direction, array $range): int => $q()->where('direction', $direction)->whereBetween('created_at', $range)->count();
+
+        return [
+            'outbound' => ['value' => $sent + $failed + $pending, 'previous' => $count('outbound', $previous)],
+            'received' => ['value' => $count('inbound', $period), 'previous' => $count('inbound', $previous)],
+            'sent' => $sent,
+            'delivered' => $delivered,
+            'read' => $read,
+            'failed' => $failed,
+            'pending' => $pending,
+            'templates' => $q()->where('direction', 'outbound')->whereBetween('created_at', $period)->whereNotNull('template_id')->count(),
+            'campaign' => $q()->where('direction', 'outbound')->whereBetween('created_at', $period)->whereNotNull('campaign_id')->count(),
+            'delivery_rate' => $sent > 0 ? round($delivered / $sent * 100, 1) : null,
+            'read_rate' => $delivered > 0 ? round($read / $delivered * 100, 1) : null,
+            'trend' => $this->messageTrend($q(), $from, $to, $tz),
+        ];
+    }
+
+    /**
+     * हर दिन / हफ़्ते: भेजे और आए messages।
+     * Timestamps SQL में छोटे UTC टुकड़ों (60 या 15 मिनट) में गिने जाते हैं, फिर PHP में business के timezone
+     * के दिन में जोड़े जाते हैं — लाखों messages भी PHP में नहीं आते, और IST (+5:30) जैसे offset भी सही दिन में।
+     *
+     * @param  Builder<Message>  $query
+     * @return array{bucket: string, points: list<array{date: string, sent: int, received: int}>}
+     */
+    private function messageTrend(Builder $query, CarbonImmutable $from, CarbonImmutable $to, string $tz): array
+    {
+        [$bucket, $key, $points] = $this->buckets($from, $to);
+        $minutes = ($from->getOffset() % 3600 === 0 && $to->getOffset() % 3600 === 0) ? 60 : 15;
+        $epoch = CarbonImmutable::parse('2000-01-01 00:00:00', 'UTC');
+
+        $rows = $query->toBase()
+            ->whereBetween('created_at', [$from->utc(), $to->utc()])
+            ->selectRaw("direction, floor(timestampdiff(minute, '2000-01-01 00:00:00', created_at) / ?) as b, count(*) as c", [$minutes])
+            ->groupBy('direction', 'b')
+            ->get();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $k = $key($epoch->addMinutes((int) $row->b * $minutes)->setTimezone($tz));
+            $field = $row->direction === 'inbound' ? 'received' : 'sent';
+            $counts[$k][$field] = ($counts[$k][$field] ?? 0) + (int) $row->c;
+        }
+
+        return [
+            'bucket' => $bucket,
+            'points' => array_map(fn (string $d) => ['date' => $d, 'sent' => $counts[$d]['sent'] ?? 0, 'received' => $counts[$d]['received'] ?? 0], $points),
+        ];
+    }
+
+    /**
+     * Chart के buckets — leadTrend जैसा नियम (62 दिन से लंबी range → हफ़्ते)।
+     *
+     * @return array{0: string, 1: \Closure(CarbonImmutable): string, 2: list<string>}
+     */
+    private function buckets(CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $bucket = $from->diffInDays($to) + 1 > 62 ? 'week' : 'day';
+        $key = fn (CarbonImmutable $d) => $bucket === 'week' ? $d->startOfWeek()->toDateString() : $d->toDateString();
+
+        $points = [];
+        for ($cursor = $bucket === 'week' ? $from->startOfWeek() : $from; $cursor <= $to; $cursor = $bucket === 'week' ? $cursor->addWeek() : $cursor->addDay()) {
+            $points[] = $cursor->toDateString();
+        }
+
+        return [$bucket, $key, $points];
+    }
+
+    /**
+     * Recent activities — इस अवधि की नई lead + contact activity (सिर्फ़ वही records जो user को दिखते हैं)।
+     *
+     * @param  array{0: CarbonImmutable, 1: CarbonImmutable}  $period
+     * @return list<array<string, mixed>>
+     */
+    private function recentActivities(User $user, bool $canLeads, bool $canContacts, array $period): array
+    {
+        $limit = 15;
+        $items = collect();
+
+        if ($canLeads) {
+            $items = $items->concat(
+                LeadActivity::query()
+                    ->with(['lead:id,ulid,name,phone,deleted_at', 'user:id,name'])
+                    ->when(! Lead::seesAll($user), fn (Builder $q) => $q->whereIn('lead_id', Lead::query()->withTrashed()->visibleTo($user)->select('id')))
+                    ->whereBetween('created_at', $period)
+                    ->latest('id')->limit($limit)->get()
+                    ->map(fn (LeadActivity $a) => [
+                        'id' => 'lead-'.$a->id,
+                        'subject_type' => 'lead',
+                        'subject_id' => $a->lead?->trashed() ? null : $a->lead?->ulid,
+                        'subject_name' => $a->lead ? ($a->lead->name ?: $a->lead->phone) : null,
+                        'type' => $a->type?->value,
+                        'description' => $a->description,
+                        'user' => $a->user?->name,
+                        'at' => $a->created_at?->toIso8601String(),
+                    ])
+            );
+        }
+
+        if ($canContacts) {
+            $items = $items->concat(
+                ContactActivity::query()
+                    ->with(['contact:id,ulid,name,phone,deleted_at', 'user:id,name'])
+                    ->when(! Contact::seesAll($user), fn (Builder $q) => $q->whereIn('contact_id', Contact::query()->withTrashed()->visibleTo($user)->select('id')))
+                    ->whereBetween('created_at', $period)
+                    ->latest('id')->limit($limit)->get()
+                    ->map(fn (ContactActivity $a) => [
+                        'id' => 'contact-'.$a->id,
+                        'subject_type' => 'contact',
+                        'subject_id' => $a->contact?->trashed() ? null : $a->contact?->ulid,
+                        'subject_name' => $a->contact ? ($a->contact->name ?: $a->contact->phone) : null,
+                        'type' => $a->type?->value,
+                        'description' => $a->description,
+                        'user' => $a->user?->name,
+                        'at' => $a->created_at?->toIso8601String(),
+                    ])
+            );
+        }
+
+        return $items->sortByDesc('at')->take($limit)->values()->all();
     }
 }

@@ -63,7 +63,7 @@ it('filters by status, assignee and follow-up, with status counts and my follow-
         ->and($names('follow_up=today'))->toBe(['Today Tara'])
         ->and($names('follow_up=upcoming'))->toBe([]);
 
-    $meta = $this->getJson('/api/v1/leads?status=new&search=a')->json('meta');
+    $meta = $this->getJson('/api/v1/leads?status=new&search=o')->json('meta');
     expect($meta['status_counts'])->toMatchArray(['contacted' => 1, 'interested' => 1, 'qualified' => 0, 'converted' => 0, 'new' => 0])
         ->and($meta['follow_ups'])->toBe(['overdue' => 1, 'today' => 1])
         ->and($meta['abilities'])->toMatchArray(['create' => true, 'assign' => false, 'export' => false, 'delete' => false, 'view_all' => false]);
