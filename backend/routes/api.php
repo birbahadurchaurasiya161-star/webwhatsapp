@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\V1\PlatformController;
 use App\Http\Controllers\Api\V1\Tenant\ContactController;
 use App\Http\Controllers\Api\V1\Tenant\ConversationController;
 use App\Http\Controllers\Api\V1\Tenant\DashboardController as TenantDashboardController;
+use App\Http\Controllers\Api\V1\Tenant\FacebookLeadAdsController;
 use App\Http\Controllers\Api\V1\Tenant\IntegrationController;
 use App\Http\Controllers\Api\V1\Tenant\LeadController;
 use App\Http\Controllers\Api\V1\Tenant\LeadNoteController;
@@ -27,6 +28,7 @@ use App\Http\Controllers\Api\V1\Tenant\RoleController;
 use App\Http\Controllers\Api\V1\Tenant\TaskController;
 use App\Http\Controllers\Api\V1\Tenant\TeamController;
 use App\Http\Controllers\Api\V1\Tenant\WhatsappAccountController;
+use App\Http\Controllers\Api\V1\Webhooks\MetaWebhookController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -91,6 +93,17 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->middleware('throttle:verification-notification')
                 ->name('verification.send');
         });
+    });
+
+    /*
+    | Meta (Facebook) webhooks — public; सच्चाई signature / signed_request से (कोई login नहीं)
+    */
+    Route::prefix('webhooks/meta')->name('webhooks.meta.')->middleware('throttle:meta-webhook')->group(function () {
+        Route::get('/leadgen', [MetaWebhookController::class, 'verify'])->name('verify');
+        Route::post('/leadgen', [MetaWebhookController::class, 'receive'])->name('leadgen');
+        Route::post('/deauthorize', [MetaWebhookController::class, 'deauthorize'])->name('deauthorize');
+        Route::post('/data-deletion', [MetaWebhookController::class, 'dataDeletion'])->name('data-deletion');
+        Route::get('/data-deletion/{code}', [MetaWebhookController::class, 'deletionStatus'])->name('deletion-status');
     });
 
     /*
@@ -162,6 +175,19 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             });
             Route::apiResource('whatsapp-accounts', WhatsappAccountController::class)->only(['index', 'show']);
             Route::apiResource('conversations', ConversationController::class)->only(['index', 'show']);
+            // Facebook Lead Ads (integrations.manage) — show से पहले, ताकि "facebook" को {integration} न समझा जाए
+            Route::prefix('integrations/facebook')->name('integrations.facebook.')->group(function () {
+                Route::get('/', [FacebookLeadAdsController::class, 'show'])->name('show');
+                Route::delete('/', [FacebookLeadAdsController::class, 'disconnect'])->name('disconnect');
+                Route::post('/connect', [FacebookLeadAdsController::class, 'connect'])->middleware('throttle:20,1')->name('connect');
+                Route::post('/callback', [FacebookLeadAdsController::class, 'callback'])->middleware('throttle:20,1')->name('callback');
+                Route::post('/check', [FacebookLeadAdsController::class, 'check'])->middleware('throttle:10,1')->name('check');
+                Route::post('/pages/{page}/subscribe', [FacebookLeadAdsController::class, 'subscribe'])->name('pages.subscribe');
+                Route::delete('/pages/{page}/subscribe', [FacebookLeadAdsController::class, 'unsubscribe'])->name('pages.unsubscribe');
+                Route::post('/pages/{page}/forms/sync', [FacebookLeadAdsController::class, 'syncForms'])->middleware('throttle:20,1')->name('pages.forms.sync');
+                Route::patch('/forms/{form}', [FacebookLeadAdsController::class, 'updateForm'])->name('forms.update');
+                Route::post('/forms/{form}/import', [FacebookLeadAdsController::class, 'importForm'])->middleware('throttle:10,1')->name('forms.import');
+            });
             Route::apiResource('integrations', IntegrationController::class)->only(['index', 'show']);
         });
     });

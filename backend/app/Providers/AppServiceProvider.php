@@ -152,6 +152,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('password-reset', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
 
         // Team invite link (देखना / accept): token अंदाज़ा लगाने से बचाव
+        // Meta webhooks (एक app — सारे tenants): काफ़ी ऊँची सीमा, सिर्फ़ बाढ़ से बचाव
+        RateLimiter::for('meta-webhook', fn (Request $request) => Limit::perMinute(1200)->by($request->ip()));
+
         RateLimiter::for('invitation', fn (Request $request) => Limit::perMinute(20)->by($request->ip()));
 
         RateLimiter::for('verification-notification', fn (Request $request) => Limit::perMinute(6)

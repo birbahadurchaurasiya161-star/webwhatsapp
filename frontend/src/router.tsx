@@ -26,7 +26,6 @@ import {
   ChartIcon,
   InboxIcon,
   MegaphoneIcon,
-  PlugIcon,
   TemplateIcon,
 } from '@/components/icons'
 import { DashboardLayout } from '@/layouts/DashboardLayout'
@@ -38,6 +37,8 @@ import { LeadSourcesPage } from '@/pages/app/LeadSourcesPage'
 import { TasksPage } from '@/pages/app/TasksPage'
 import { LeadsPage } from '@/pages/app/LeadsPage'
 import { DashboardPage } from '@/pages/app/DashboardPage'
+import { FacebookCallbackPage } from '@/pages/app/FacebookCallbackPage'
+import { IntegrationsPage } from '@/pages/app/IntegrationsPage'
 import { SettingsPage } from '@/pages/app/SettingsPage'
 import { TeamPage } from '@/pages/app/TeamPage'
 import { HomePage } from '@/pages/HomePage'
@@ -56,7 +57,6 @@ const COMING_SOON = [
   { path: 'automation', title: 'Automation', icon: BotIcon, description: 'Auto-replies, chatbots and workflows that run without your team.' },
   { path: 'templates', title: 'Templates', icon: TemplateIcon, description: 'Create and submit WhatsApp message templates for Meta approval.' },
   { path: 'reports', title: 'Reports', icon: ChartIcon, description: 'Detailed reports on campaigns, conversations and team performance.' },
-  { path: 'integrations', title: 'Integrations', icon: PlugIcon, description: 'Connect your WhatsApp number, Facebook and Instagram lead forms, your website and other tools.' },
   { path: 'billing', title: 'Billing', icon: CardIcon, description: 'See your plan, usage and invoices, and upgrade when you are ready.' },
 ]
 
@@ -136,6 +136,8 @@ export const router = createBrowserRouter([
       { path: 'tasks', element: <TasksPage /> },
       { path: 'leads/:id', element: <LeadDetailPage /> },
       { path: 'team', element: <TeamPage /> },
+      { path: 'integrations', element: <IntegrationsPage /> },
+      { path: 'integrations/facebook/callback', element: <FacebookCallbackPage /> },
       { path: 'settings', element: <SettingsPage /> },
       ...COMING_SOON.map(({ path, ...props }) => ({ path, element: <ComingSoonPage {...props} /> })),
     ],

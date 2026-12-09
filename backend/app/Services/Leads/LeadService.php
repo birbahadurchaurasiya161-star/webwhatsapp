@@ -30,8 +30,11 @@ class LeadService
 
     public function __construct(private readonly ContactService $contacts) {}
 
-    /** @param  array<string, mixed>  $data */
-    public function create(array $data, User $by): Lead
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  User|null  $by  null = system (Facebook Lead Ads webhook आदि)
+     */
+    public function create(array $data, ?User $by): Lead
     {
         // Source नहीं चुना पर utm_source है (fb / google / ig …) → वही source अपने-आप
         if (empty($data['lead_source_id']) && ! empty($data['utm_source'])) {
@@ -43,7 +46,7 @@ class LeadService
                 'status' => LeadStatus::New,
                 'currency' => 'INR',
                 ...$data,
-                'created_by' => $by->getKey(),
+                'created_by' => $by?->getKey(),
             ]);
 
             $this->log($lead, $by, LeadActivityType::Created, 'Lead created');

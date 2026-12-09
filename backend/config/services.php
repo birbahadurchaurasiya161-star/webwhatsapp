@@ -35,4 +35,26 @@ return [
         ],
     ],
 
+    /*
+    | Meta (Facebook) Developer App — पूरे platform का एक app; हर tenant इसी से अपना account जोड़ता है।
+    | Secrets सिर्फ़ .env में (git में कभी नहीं)। Graph version app dashboard वाले version से मिलाएँ।
+    */
+    'meta' => [
+        'app_id' => env('META_APP_ID'),
+        'app_secret' => env('META_APP_SECRET'),
+        'graph_version' => env('META_GRAPH_VERSION', 'v23.0'),
+        'webhook_verify_token' => env('META_WEBHOOK_VERIFY_TOKEN'),
+        'graph_url' => env('META_GRAPH_URL', 'https://graph.facebook.com'),
+        'dialog_url' => env('META_DIALOG_URL', 'https://www.facebook.com'),
+        // Lead Ads के लिए ज़रूरी permissions (App Review में यही माँगी जाती हैं)
+        'lead_ads_scopes' => [
+            'pages_show_list',
+            'pages_read_engagement',
+            'pages_manage_metadata',
+            'pages_manage_ads',
+            'leads_retrieval',
+            'business_management',
+        ],
+    ],
+
 ];

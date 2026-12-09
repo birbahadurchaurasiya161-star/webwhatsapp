@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -31,6 +32,14 @@ class Integration extends Model
             'settings' => 'array',
             'last_synced_at' => 'datetime',
         ];
+    }
+
+    public const FACEBOOK_LEAD_ADS = 'facebook_lead_ads';
+
+    /** @return HasMany<FacebookPage, $this> */
+    public function facebookPages(): HasMany
+    {
+        return $this->hasMany(FacebookPage::class);
     }
 
     /** @return BelongsTo<User, $this> */

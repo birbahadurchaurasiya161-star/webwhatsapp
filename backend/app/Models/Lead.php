@@ -22,7 +22,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'tenant_id', 'contact_id', 'lead_source_id', 'utm_source', 'utm_medium', 'utm_campaign', 'name', 'phone', 'email', 'company', 'requirement',
     'status', 'value', 'currency', 'assigned_user_id', 'team_id', 'created_by', 'expected_close_date',
     'follow_up_at', 'reminder_at', 'reminder_sent_at', 'converted_at', 'lost_at', 'lost_reason',
-    'custom_attributes',
+    'custom_attributes', 'external_source', 'external_id',
 ])]
 class Lead extends Model
 {
