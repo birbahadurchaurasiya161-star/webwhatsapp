@@ -1,5 +1,5 @@
 import { useState, type ComponentType, type SVGProps } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router'
+import { NavLink, Outlet, useMatch, useNavigate } from 'react-router'
 import {
   BotIcon,
   CardIcon,
@@ -20,6 +20,7 @@ import {
   TaskIcon,
   TemplateIcon,
   SparkIcon,
+  PencilIcon,
   UsersIcon,
 } from '@/components/icons'
 import { useAuth } from '@/hooks/useAuth'
@@ -44,6 +45,7 @@ const NAV_GROUPS: { title?: string; items: NavItem[] }[] = [
       { to: '/campaigns', label: 'Campaigns', icon: MegaphoneIcon },
       { to: '/automation', label: 'Automation', icon: BotIcon },
       { to: '/templates', label: 'Templates', icon: TemplateIcon },
+      { to: '/designs', label: 'Design editor', icon: PencilIcon },
       { to: '/library', label: 'Asset library', icon: SparkIcon },
       { to: '/reports', label: 'Reports', icon: ChartIcon },
       { to: '/youtube', label: 'YouTube Tracking', icon: YouTubeIcon },
@@ -67,6 +69,8 @@ const NAV_GROUPS: { title?: string; items: NavItem[] }[] = [
 export function DashboardLayout() {
   const { session, logout } = useAuth()
   const navigate = useNavigate()
+  // Design editor पूरी चौड़ाई लेता है (canvas + panels)
+  const fullBleed = useMatch('/designs/:id') !== null
   const [menuOpen, setMenuOpen] = useState(false)
   const [userOpen, setUserOpen] = useState(false)
 
@@ -204,7 +208,7 @@ export function DashboardLayout() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+        <main className={fullBleed ? '' : 'mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8'}>
           <Outlet />
         </main>
       </div>

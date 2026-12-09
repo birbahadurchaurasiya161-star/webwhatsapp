@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\V1\Tenant\ContactController;
 use App\Http\Controllers\Api\V1\Tenant\ContactListController;
 use App\Http\Controllers\Api\V1\Tenant\ConversationController;
 use App\Http\Controllers\Api\V1\Tenant\DashboardController as TenantDashboardController;
+use App\Http\Controllers\Api\V1\Tenant\DesignController;
 use App\Http\Controllers\Api\V1\Tenant\FacebookLeadAdsController;
 use App\Http\Controllers\Api\V1\Tenant\InstagramController;
 use App\Http\Controllers\Api\V1\Tenant\InstagramConversationController;
@@ -195,6 +196,19 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::delete('/mine/{asset}', [AssetLibraryController::class, 'destroy'])->name('mine.destroy');
                 Route::get('/mine/{asset}/file', [AssetLibraryController::class, 'file'])->name('mine.file');
             });
+            // Image Template Editor (Step 33) — editable designs (assets.view / assets.upload)
+            Route::prefix('designs')->name('designs.')->group(function () {
+                Route::get('/', [DesignController::class, 'index'])->name('index');
+                Route::get('/fonts', [DesignController::class, 'fonts'])->name('fonts');
+                Route::post('/', [DesignController::class, 'store'])->middleware('throttle:30,1')->name('store');
+                Route::get('/{design}', [DesignController::class, 'show'])->name('show');
+                Route::post('/{design}', [DesignController::class, 'update'])->middleware('throttle:60,1')->name('update');
+                Route::post('/{design}/duplicate', [DesignController::class, 'duplicate'])->middleware('throttle:30,1')->name('duplicate');
+                Route::delete('/{design}', [DesignController::class, 'destroy'])->name('destroy');
+                Route::get('/{design}/thumbnail', [DesignController::class, 'thumbnail'])->name('thumbnail');
+                Route::post('/{design}/assets', [DesignController::class, 'exportToAssets'])->middleware('throttle:30,1')->name('assets');
+            });
+
             // export/import पहले — वरना "export" को {contact} ID समझ लिया जाता
             Route::get('/contacts/export', [ContactController::class, 'export'])
                 ->middleware('throttle:10,1')

@@ -42,6 +42,8 @@ import { WhatsAppTemplatesPage } from '@/pages/app/WhatsAppTemplatesPage'
 import { AutomationsPage } from '@/pages/app/AutomationsPage'
 import { ReportsPage } from '@/pages/app/ReportsPage'
 import { AssetLibraryPage } from '@/pages/app/AssetLibraryPage'
+import { DesignsPage } from '@/pages/app/DesignsPage'
+import { DesignEditorPage } from '@/pages/app/DesignEditorPage'
 import { CampaignsPage } from '@/pages/app/CampaignsPage'
 import { CampaignEditorPage } from '@/pages/app/CampaignEditorPage'
 import { CampaignDetailPage } from '@/pages/app/CampaignDetailPage'
@@ -151,6 +153,8 @@ export const router = createBrowserRouter([
       { path: 'automation', element: <AutomationsPage /> },
       { path: 'reports', element: <ReportsPage /> },
       { path: 'library', element: <AssetLibraryPage /> },
+      { path: 'designs', element: <DesignsPage /> },
+      { path: 'designs/:id', element: <DesignEditorPage /> },
       { path: 'campaigns', element: <CampaignsPage /> },
       { path: 'campaigns/new', element: <CampaignEditorPage /> },
       { path: 'campaigns/:id', element: <CampaignDetailPage /> },
