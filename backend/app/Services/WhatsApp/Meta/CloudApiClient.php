@@ -42,7 +42,7 @@ class CloudApiClient
     /** @param  array<string, mixed>  $query */
     public function delete(string $path, string $token, array $query = []): array
     {
-        return $this->run('DELETE', $this->url($path), fn () => $this->request($token)->delete($this->url($path).($query ? '?'.http_build_query($query) : '')));
+        return $this->run('DELETE', $this->url($path), fn () => $this->request($token)->withQueryParameters($query)->delete($this->url($path)));   // URL में ?query नहीं — Guzzle का query option उसे हटा देता है
     }
 
     /** @param  array<string, string>  $fields */

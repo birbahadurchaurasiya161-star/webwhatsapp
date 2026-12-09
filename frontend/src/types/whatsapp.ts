@@ -129,6 +129,8 @@ export interface WhatsAppConversation {
   window_expires_at: string | null;
   window_open: boolean;
   blocked_reason: string | null;
+  /** null = approved template भेजा जा सकता है (window बंद हो तब भी) */
+  template_blocked_reason?: string | null;
 }
 
 export interface WhatsAppMessage {
@@ -145,6 +147,13 @@ export interface WhatsAppMessage {
     error: string | null;
   } | null;
   reply_to: { id: number; body: string } | null;
+  template: {
+    name: string | null;
+    language: string | null;
+    header: string | null;
+    footer: string | null;
+    buttons: string[];
+  } | null;
   status: WhatsAppMessageStatus;
   error_code: string | null;
   error_message: string | null;
@@ -176,4 +185,83 @@ export interface WhatsAppThread {
     has_more: boolean;
   };
   meta: { abilities: WhatsAppInboxAbilities };
+}
+
+// ───────────── Message templates (status हमेशा Meta का) ─────────────
+
+export type WhatsAppTemplateStatus =
+  | "APPROVED"
+  | "PENDING"
+  | "REJECTED"
+  | "PAUSED"
+  | "DISABLED"
+  | "IN_APPEAL"
+  | string;
+
+export interface WhatsAppTemplateButton {
+  type: string;
+  text: string;
+  url?: string;
+  phone_number?: string;
+  needs_value: boolean;
+}
+
+export interface WhatsAppTemplate {
+  id: string;
+  name: string;
+  language: string;
+  language_label: string;
+  category: "MARKETING" | "UTILITY" | "AUTHENTICATION" | string;
+  status: WhatsAppTemplateStatus;
+  quality_score: string | null;
+  rejected_reason: string | null;
+  account: { id: number; name: string } | null;
+  header_format: "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT" | "LOCATION" | null;
+  header_text: string | null;
+  header_variables: number;
+  body: string;
+  body_variables: number;
+  footer: string | null;
+  buttons: WhatsAppTemplateButton[];
+  sendable: boolean;
+  unsupported_reason: string | null;
+  last_synced_at: string | null;
+  created_at: string | null;
+}
+
+export interface WhatsAppTemplateList {
+  data: WhatsAppTemplate[];
+  meta: {
+    counts: Record<string, number>;
+    accounts: { id: number; name: string; status: string | null }[];
+    languages: Record<string, string>;
+    abilities: { manage: boolean };
+    last_synced_at: string | null;
+  };
+}
+
+export interface WhatsAppTemplateDraftButton {
+  type: "QUICK_REPLY" | "URL" | "PHONE_NUMBER";
+  text: string;
+  url?: string;
+  example?: string;
+  phone_number?: string;
+}
+
+export interface WhatsAppTemplateDraft {
+  whatsapp_account_id: number;
+  name: string;
+  language: string;
+  category: "MARKETING" | "UTILITY";
+  header: { format: "NONE" | "TEXT"; text?: string; example?: string };
+  body: { text: string; examples: string[] };
+  footer: { text: string };
+  buttons: WhatsAppTemplateDraftButton[];
+}
+
+export interface WhatsAppTemplateValues {
+  header_text?: string;
+  body: string[];
+  buttons: Record<string, string>;
+  header_file?: File | null;
 }

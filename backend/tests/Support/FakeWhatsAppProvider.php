@@ -141,7 +141,7 @@ class FakeWhatsAppProvider implements WhatsAppProvider
         return $this->templates[] = new TemplateSnapshot('TPL'.(++$this->seq), $draft->name, $draft->language, $draft->category, 'PENDING', null, $draft->components);
     }
 
-    public function deleteTemplate(WhatsappAccount $account, string $name): void
+    public function deleteTemplate(WhatsappAccount $account, string $name, ?string $providerTemplateId = null): void
     {
         $this->record('deleteTemplate');
         $this->templates = array_values(array_filter($this->templates, fn ($t) => $t->name !== $name));

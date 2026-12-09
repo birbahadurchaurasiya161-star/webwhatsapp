@@ -4,12 +4,15 @@ namespace App\Http\Controllers\Api\V1\Tenant;
 
 use App\Enums\ConversationStatus;
 use App\Enums\MessageDirection;
+use App\Enums\MessageType;
 use App\Http\Controllers\Controller;
 use App\Models\Agent;
+use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
 use App\Models\WhatsappNumber;
+use App\Models\WhatsappTemplate;
 use App\Services\WhatsApp\WhatsAppMessagingService;
 use App\Support\Tenancy\TenantPermissions;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,6 +20,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -34,7 +38,6 @@ class WhatsAppInboxController extends Controller
 {
     public function __construct(
         private readonly WhatsAppMessagingService $messaging,
-        private readonly TenantPermissions $permissions,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -110,7 +113,7 @@ class WhatsAppInboxController extends Controller
     public function send(Request $request, string $conversation): JsonResponse
     {
         $conv = $this->find($conversation);
-        abort_unless($this->permissions->has($request->user(), 'inbox.reply'), 403, 'You do not have permission to reply to conversations.');
+        abort_unless($this->permissions()->has($request->user(), 'inbox.reply'), 403, 'You do not have permission to reply to conversations.');
 
         $data = $request->validate([
             'text' => ['required_without:file', 'nullable', 'string', 'max:4096'],
@@ -131,10 +134,69 @@ class WhatsAppInboxController extends Controller
         return response()->json(['message' => 'Sending…', 'data' => $this->message($message->load(['sender:id,name', 'replyTo:id,type,body,direction']))], 202);
     }
 
+    /** Approved template भेजो — 24-घंटे window बंद हो तब भी (Meta नियम) */
+    public function sendTemplate(Request $request, string $conversation): JsonResponse
+    {
+        $conv = $this->find($conversation);
+        abort_unless($this->permissions()->has($request->user(), 'inbox.reply'), 403, 'You do not have permission to reply to conversations.');
+        [$template, $values] = $this->templateInput($request);
+
+        $message = $this->messaging->sendTemplate($conv, $request->user(), $template, $values, $request->file('header_file'));
+
+        return response()->json(['message' => 'Sending…', 'data' => $this->message($message->load(['sender:id,name', 'replyTo:id,type,body,direction']))], 202);
+    }
+
+    /** नई chat: contact + business number + approved template */
+    public function start(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', Conversation::class);
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($this->permissions()->has($user, 'inbox.reply'), 403, 'You do not have permission to message customers.');
+        $data = $request->validate(['contact_id' => ['required', 'string', 'max:30'], 'whatsapp_number_id' => ['required', 'integer']]);
+
+        $contact = Contact::query()->where('ulid', $data['contact_id'])->firstOrFail();
+        Gate::authorize('view', $contact);
+        $number = WhatsappNumber::query()->findOrFail($data['whatsapp_number_id']);
+
+        // सिर्फ़ assigned chats देखने वाला user — नई chat उसी को assign (वरना वह खुद नहीं देख पाएगा)
+        $agentId = null;
+        if (! $this->permissions()->has($user, 'inbox.view_all')) {
+            $agentId = Agent::query()->where('user_id', $user->getKey())->value('id');
+            abort_unless($agentId, 403, 'Only team members who can see all chats, or agents, can start new chats.');
+        }
+
+        [$template, $values] = $this->templateInput($request);
+        $message = $this->messaging->startWithTemplate($contact, $number, $user, $template, $values, $request->file('header_file'));
+        if ($agentId) {
+            Conversation::query()->whereKey($message->conversation_id)->whereNull('assigned_agent_id')->update(['assigned_agent_id' => $agentId]);
+        }
+
+        return response()->json(['message' => 'Template is being sent.', 'conversation_id' => $message->conversation->ulid, 'data' => $this->message($message->load('sender:id,name'))], 201);
+    }
+
+    /** @return array{0: WhatsappTemplate, 1: array{header_text?: string|null, body?: list<string>, buttons?: array<int|string, string>}} */
+    private function templateInput(Request $request): array
+    {
+        $data = $request->validate([
+            'template_id' => ['required', 'string', 'max:30'],
+            'header_text' => ['nullable', 'string', 'max:60'],
+            'body' => ['nullable', 'array', 'max:50'],
+            'body.*' => ['nullable', 'string', 'max:1024'],
+            'buttons' => ['nullable', 'array', 'max:10'],
+            'buttons.*' => ['nullable', 'string', 'max:2000'],
+            'header_file' => ['nullable', 'file', 'max:'.(int) ceil(config('whatsapp.media.document.max_bytes') / 1024)],
+        ]);
+        $template = WhatsappTemplate::query()->where('ulid', $data['template_id'])->first()
+            ?? throw ValidationException::withMessages(['template_id' => 'Choose a template.']);
+
+        return [$template, ['header_text' => $data['header_text'] ?? null, 'body' => array_values($data['body'] ?? []), 'buttons' => $data['buttons'] ?? []]];
+    }
+
     public function update(Request $request, string $conversation): JsonResponse
     {
         $conv = $this->find($conversation);
-        abort_unless($this->permissions->has($request->user(), 'inbox.reply'), 403, 'You do not have permission to update conversations.');
+        abort_unless($this->permissions()->has($request->user(), 'inbox.reply'), 403, 'You do not have permission to update conversations.');
         $data = $request->validate(['status' => ['required', 'in:open,resolved']]);
 
         $conv->forceFill([
@@ -170,10 +232,16 @@ class WhatsAppInboxController extends Controller
     /** @return Builder<Conversation> */
     private function visible(User $user): Builder
     {
-        return Conversation::query()->unless($this->permissions->has($user, 'inbox.view_all'), fn ($q) => $q->whereIn(
+        return Conversation::query()->unless($this->permissions()->has($user, 'inbox.view_all'), fn ($q) => $q->whereIn(
             'assigned_agent_id',
             Agent::query()->where('user_id', $user->getKey())->select('id'),
         ));
+    }
+
+    /** हर request पर ताज़ा (controller instance route पर cache रहता है) */
+    private function permissions(): TenantPermissions
+    {
+        return app(TenantPermissions::class);
     }
 
     private function find(string $ulid): Conversation
@@ -209,6 +277,8 @@ class WhatsAppInboxController extends Controller
             'window_open' => $this->messaging->windowOpen($c),
             // पूरा कारण सिर्फ़ thread में (number + account लोड हों तब)
             'blocked_reason' => $full ? $this->messaging->blockedReason($c) : null,
+            // window बंद हो तब भी template जा सकता है — यह null हो तो "Send template" दिखाओ
+            'template_blocked_reason' => $full ? $this->messaging->blockedReason($c, template: true) : null,
         ];
     }
 
@@ -230,6 +300,13 @@ class WhatsAppInboxController extends Controller
                 'state' => $m->media_path ? 'ready' : (isset($m->payload['media_error']) ? 'unavailable' : 'downloading'),
                 'error' => $m->payload['media_error'] ?? null,
             ] : null,
+            'template' => $m->type === MessageType::Template ? [
+                'name' => $m->payload['template']['name'] ?? null,
+                'language' => $m->payload['template']['language'] ?? null,
+                'header' => $m->payload['header'] ?? null,
+                'footer' => $m->payload['footer'] ?? null,
+                'buttons' => $m->payload['buttons'] ?? [],
+            ] : null,
             'reply_to' => $m->replyTo ? ['id' => $m->replyTo->id, 'body' => $m->replyTo->body ? mb_strimwidth($m->replyTo->body, 0, 80, '…') : '['.$m->replyTo->type?->value.']'] : null,
             'status' => $m->status?->value,
             'error_code' => $m->error_code,
@@ -247,8 +324,8 @@ class WhatsAppInboxController extends Controller
     private function abilities(User $user): array
     {
         return [
-            'reply' => $this->permissions->has($user, 'inbox.reply'),
-            'view_all' => $this->permissions->has($user, 'inbox.view_all'),
+            'reply' => $this->permissions()->has($user, 'inbox.reply'),
+            'view_all' => $this->permissions()->has($user, 'inbox.view_all'),
         ];
     }
 }

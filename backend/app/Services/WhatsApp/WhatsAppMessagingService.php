@@ -10,9 +10,12 @@ use App\Enums\OptInStatus;
 use App\Enums\WhatsappAccountStatus;
 use App\Enums\WhatsappNumberStatus;
 use App\Jobs\SendWhatsAppMessage;
+use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
+use App\Models\WhatsappNumber;
+use App\Models\WhatsappTemplate;
 use App\Services\WhatsApp\Data\MediaFile;
 use App\Services\WhatsApp\Data\OutboundMessage;
 use Illuminate\Http\UploadedFile;
@@ -41,6 +44,7 @@ class WhatsAppMessagingService
         private readonly WhatsAppApiLogger $logger,
         private readonly WhatsAppWebhookProcessor $statuses,
         private readonly WhatsAppConnectionService $connections,
+        private readonly WhatsAppTemplateService $templates,
     ) {}
 
     public function windowOpen(Conversation $conversation): bool
@@ -49,7 +53,8 @@ class WhatsAppMessagingService
     }
 
     /** भेज सकते हैं? नहीं तो साफ़ कारण (UI composer के ऊपर)। null = हाँ */
-    public function blockedReason(Conversation $conversation): ?string
+    /** $template = true: 24-घंटे window लागू नहीं (approved template window के बाहर भी भेजा जा सकता है) */
+    public function blockedReason(Conversation $conversation, bool $template = false): ?string
     {
         $number = $conversation->whatsappNumber;
         $account = $number?->account;
@@ -61,7 +66,7 @@ class WhatsAppMessagingService
             $account->status === WhatsappAccountStatus::Error => 'WhatsApp needs to be reconnected (the access token stopped working). Go to Integrations → Reconnect.',
             in_array($account->status, [WhatsappAccountStatus::Restricted, WhatsappAccountStatus::Banned], true) => 'Meta has restricted this WhatsApp Business Account, so messages cannot be sent.',
             $conversation->contact?->opt_in_status === OptInStatus::OptedOut => 'This contact opted out of WhatsApp messages.',
-            ! $this->windowOpen($conversation) => 'The 24-hour customer service window is closed. WhatsApp only allows an approved template message until the customer writes again.',
+            ! $template && ! $this->windowOpen($conversation) => 'The 24-hour customer service window is closed. WhatsApp only allows an approved template message until the customer writes again.',
             default => null,
         };
     }
@@ -103,6 +108,66 @@ class WhatsAppMessagingService
     }
 
     /**
+     * Approved template — window बंद हो तब भी (Meta नियम)। Header media हो तो file ज़रूरी।
+     *
+     * @param  array{header_text?: string|null, body?: list<string>, buttons?: array<int|string, string>}  $values
+     */
+    public function sendTemplate(Conversation $conversation, User $by, WhatsappTemplate $template, array $values, ?UploadedFile $headerFile = null): Message
+    {
+        $this->assertCanSend($conversation, template: true);
+        if ($template->whatsapp_account_id !== $conversation->whatsappNumber->whatsapp_account_id) {
+            throw ValidationException::withMessages(['template' => 'This template belongs to a different WhatsApp Business Account than this chat’s number.']);
+        }
+
+        $prepared = $this->templates->prepareSend($template, $values, $headerFile !== null);
+        $media = [];
+        if (in_array($prepared['header_format'], ['IMAGE', 'VIDEO', 'DOCUMENT'], true) && $headerFile) {
+            [$type, $mime] = $this->validateMedia($headerFile);
+            if ($type !== strtolower($prepared['header_format'])) {
+                throw ValidationException::withMessages(['header_file' => 'This template needs a '.strtolower($prepared['header_format']).' header, not a '.$type.'.']);
+            }
+            $ext = $headerFile->guessExtension() ?: 'bin';
+            $media = [
+                'media_path' => $headerFile->storeAs("whatsapp/{$conversation->tenant_id}/outbound", Str::ulid()->toBase32().'.'.strtolower($ext), config('whatsapp.media.disk')),
+                'media_mime_type' => $mime,
+                'media_size' => $headerFile->getSize(),
+            ];
+        }
+
+        return $this->queue($conversation, $by, [
+            'type' => MessageType::Template,
+            'template_id' => $template->id,
+            'body' => $prepared['body'],
+            ...$media,
+            'payload' => [
+                'template' => ['name' => $template->name, 'language' => $template->language, 'category' => $template->category],
+                'header' => $prepared['header'],
+                'header_format' => $prepared['header_format'],
+                'footer' => $prepared['footer'],
+                'buttons' => $prepared['buttons'],
+                'components' => $prepared['components'],
+                'filename' => isset($media['media_path']) ? $this->safeFilename($headerFile->getClientOriginalName(), $headerFile->guessExtension() ?: 'bin') : null,
+            ],
+        ]);
+    }
+
+    /**
+     * नई chat (या पुरानी बंद window वाली) — contact + चुना हुआ business number + template।
+     *
+     * @param  array{header_text?: string|null, body?: list<string>, buttons?: array<int|string, string>}  $values
+     */
+    public function startWithTemplate(Contact $contact, WhatsappNumber $number, User $by, WhatsappTemplate $template, array $values, ?UploadedFile $headerFile = null): Message
+    {
+        if (! $contact->phone) {
+            throw ValidationException::withMessages(['contact_id' => 'This contact has no phone number.']);
+        }
+        $conversation = Conversation::query()->where('contact_id', $contact->id)->where('whatsapp_number_id', $number->id)->latest('id')->first()
+            ?? Conversation::create(['tenant_id' => $contact->tenant_id, 'contact_id' => $contact->id, 'whatsapp_number_id' => $number->id, 'status' => ConversationStatus::Open]);
+
+        return $this->sendTemplate($conversation, $by, $template, $values, $headerFile);
+    }
+
+    /**
      * Job से: Cloud API को भेजो। Provider exception ऊपर जाता है (job तय करता है retry या fail)।
      */
     public function deliver(Message $message): void
@@ -118,7 +183,7 @@ class WhatsAppMessagingService
             return;
         }
         // Queue में रहते window बंद हुई / number हटा — API को भेजे बिना साफ़ कारण
-        if ($reason = $this->blockedReason($conversation)) {
+        if ($reason = $this->blockedReason($conversation, template: $message->type === MessageType::Template)) {
             $this->markFailed($message, null, $reason);
 
             return;
@@ -132,14 +197,15 @@ class WhatsAppMessagingService
         $result = $this->logger->during('send_message', $number->whatsapp_account_id, function () use ($message, $provider, $number, $to, $replyTo) {
             if ($message->type === MessageType::Text) {
                 $outbound = OutboundMessage::text($to, (string) $message->body, (bool) preg_match('~https?://~i', (string) $message->body), $replyTo);
+            } elseif ($message->type === MessageType::Template) {
+                if ($message->media_path && ! $message->media_id) {
+                    $this->uploadFor($message, $provider, $number);
+                }
+                $components = json_decode(str_replace('"__MEDIA_ID__"', json_encode((string) $message->media_id), (string) json_encode($message->payload['components'] ?? [])), true);
+                $outbound = OutboundMessage::template($to, (string) $message->payload['template']['name'], (string) $message->payload['template']['language'], $components);
             } else {
                 if (! $message->media_id) {
-                    $disk = Storage::disk(config('whatsapp.media.disk'));
-                    if (! $message->media_path || ! $disk->exists($message->media_path)) {
-                        throw new WhatsAppProviderException('The file for this message is missing. Please send it again.', WhatsAppProviderException::INVALID);
-                    }
-                    $mediaId = $provider->uploadMedia($number, new MediaFile((string) $disk->get($message->media_path), (string) $message->media_mime_type, $message->payload['filename'] ?? null));
-                    $message->forceFill(['media_id' => $mediaId])->save();   // retry पर दोबारा upload नहीं
+                    $this->uploadFor($message, $provider, $number);
                 }
                 $outbound = OutboundMessage::media($to, $message->type->value, (string) $message->media_id, $message->body ?: null,
                     $message->type === MessageType::Document ? ($message->payload['filename'] ?? null) : null, $replyTo);
@@ -200,10 +266,20 @@ class WhatsAppMessagingService
 
     // ───────────────────────── helpers ─────────────────────────
 
-    private function assertCanSend(Conversation $conversation): void
+    private function uploadFor(Message $message, Contracts\WhatsAppProvider $provider, WhatsappNumber $number): void
+    {
+        $disk = Storage::disk(config('whatsapp.media.disk'));
+        if (! $message->media_path || ! $disk->exists($message->media_path)) {
+            throw new WhatsAppProviderException('The file for this message is missing. Please send it again.', WhatsAppProviderException::INVALID);
+        }
+        $mediaId = $provider->uploadMedia($number, new MediaFile((string) $disk->get($message->media_path), (string) $message->media_mime_type, $message->payload['filename'] ?? null));
+        $message->forceFill(['media_id' => $mediaId])->save();   // retry पर दोबारा upload नहीं
+    }
+
+    private function assertCanSend(Conversation $conversation, bool $template = false): void
     {
         $conversation->loadMissing(['contact', 'whatsappNumber' => fn ($q) => $q->withTrashed()->with('account')]);
-        if ($reason = $this->blockedReason($conversation)) {
+        if ($reason = $this->blockedReason($conversation, $template)) {
             throw ValidationException::withMessages(['message' => $reason]);
         }
     }

@@ -25,7 +25,6 @@ import {
   CardIcon,
   ChartIcon,
   MegaphoneIcon,
-  TemplateIcon,
 } from '@/components/icons'
 import { DashboardLayout } from '@/layouts/DashboardLayout'
 import { ComingSoonPage } from '@/pages/app/ComingSoonPage'
@@ -41,6 +40,7 @@ import { IntegrationsPage } from '@/pages/app/IntegrationsPage'
 import { InstagramCallbackPage } from '@/pages/app/InstagramCallbackPage'
 import { InstagramInboxPage } from '@/pages/app/InstagramInboxPage'
 import { WhatsAppInboxPage } from '@/pages/app/WhatsAppInboxPage'
+import { WhatsAppTemplatesPage } from '@/pages/app/WhatsAppTemplatesPage'
 import { YouTubeCallbackPage } from '@/pages/app/YouTubeCallbackPage'
 import { YouTubePage } from '@/pages/app/YouTubePage'
 import { SettingsPage } from '@/pages/app/SettingsPage'
@@ -58,7 +58,6 @@ import { StatusPage } from '@/pages/StatusPage'
 const COMING_SOON = [
   { path: 'campaigns', title: 'Campaigns', icon: MegaphoneIcon, description: 'Send approved WhatsApp template broadcasts to segments of your contacts.' },
   { path: 'automation', title: 'Automation', icon: BotIcon, description: 'Auto-replies, chatbots and workflows that run without your team.' },
-  { path: 'templates', title: 'Templates', icon: TemplateIcon, description: 'Create and submit WhatsApp message templates for Meta approval.' },
   { path: 'reports', title: 'Reports', icon: ChartIcon, description: 'Detailed reports on campaigns, conversations and team performance.' },
   { path: 'billing', title: 'Billing', icon: CardIcon, description: 'See your plan, usage and invoices, and upgrade when you are ready.' },
 ]
@@ -144,6 +143,7 @@ export const router = createBrowserRouter([
       { path: 'integrations/instagram/callback', element: <InstagramCallbackPage /> },
       { path: 'instagram', element: <InstagramInboxPage /> },
       { path: 'inbox', element: <WhatsAppInboxPage /> },
+      { path: 'templates', element: <WhatsAppTemplatesPage /> },
       { path: 'integrations/youtube/callback', element: <YouTubeCallbackPage /> },
       { path: 'youtube', element: <YouTubePage /> },
       { path: 'settings', element: <SettingsPage /> },

@@ -22,6 +22,7 @@ import {
   EmptyBlock,
   ErrorBlock,
   LoadingBlock,
+  Modal,
   Notice,
   PageHeader,
 } from "@/components/ui/panel";
@@ -29,7 +30,11 @@ import { getErrorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { inputClass } from "@/lib/formStyles";
 import { buttonClass, selectClass } from "@/lib/uiStyles";
+import { SendTemplateModal } from "@/components/whatsapp/TemplateParts";
+import { contactService } from "@/services/contactService";
 import { whatsappInboxService } from "@/services/whatsappInboxService";
+import { whatsappTemplateService } from "@/services/whatsappTemplateService";
+import type { Contact } from "@/types/contact";
 import type {
   WhatsAppConversation,
   WhatsAppInboxAbilities,
@@ -73,6 +78,7 @@ export function WhatsAppInboxPage() {
     null,
   );
   const [error, setError] = useState<string | null>(null);
+  const [startOpen, setStartOpen] = useState(false);
 
   const loadList = useCallback(async () => {
     try {
@@ -108,11 +114,34 @@ export function WhatsAppInboxPage() {
         title="WhatsApp Inbox"
         description="Chats from your connected WhatsApp Business numbers. Replies go through the official Cloud API."
         actions={
-          <Link to="/integrations" className={buttonClass("secondary")}>
-            Manage numbers
-          </Link>
+          <>
+            <Link to="/integrations" className={buttonClass("secondary")}>
+              Manage numbers
+            </Link>
+            {abilities?.reply && numbers.length > 0 && (
+              <button
+                type="button"
+                className={buttonClass("primary")}
+                onClick={() => setStartOpen(true)}
+              >
+                New chat
+              </button>
+            )}
+          </>
         }
       />
+
+      {startOpen && (
+        <NewChatModal
+          numbers={numbers}
+          onClose={() => setStartOpen(false)}
+          onStarted={(id) => {
+            setStartOpen(false);
+            select(id);
+            loadList();
+          }}
+        />
+      )}
 
       {error && !list ? (
         <ErrorBlock message={error} onRetry={loadList} />
@@ -288,6 +317,7 @@ function Thread({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const lastId = useRef<number | null>(null);
@@ -470,10 +500,22 @@ function Thread({
             You can read this conversation but do not have permission to reply.
           </p>
         ) : conversation.blocked_reason ? (
-          <p className="flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
-            <AlertIcon className="mt-0.5 size-4 shrink-0" />
-            {conversation.blocked_reason}
-          </p>
+          <div className="flex flex-col gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200 sm:flex-row sm:items-center sm:justify-between">
+            <p className="flex gap-2">
+              <AlertIcon className="mt-0.5 size-4 shrink-0" />
+              {conversation.template_blocked_reason ??
+                conversation.blocked_reason}
+            </p>
+            {!conversation.template_blocked_reason && (
+              <button
+                type="button"
+                className={buttonClass("primary")}
+                onClick={() => setTemplateOpen(true)}
+              >
+                Send template
+              </button>
+            )}
+          </div>
         ) : (
           <form onSubmit={send} className="space-y-2">
             {replyTo && (
@@ -523,6 +565,14 @@ function Thread({
               <button
                 type="button"
                 className={buttonClass("secondary")}
+                onClick={() => setTemplateOpen(true)}
+                title="Send an approved template"
+              >
+                Template
+              </button>
+              <button
+                type="button"
+                className={buttonClass("secondary")}
                 onClick={() => fileRef.current?.click()}
                 aria-label="Attach a file"
                 title="Image, video, audio or document"
@@ -566,6 +616,22 @@ function Thread({
           </form>
         )}
       </footer>
+      <SendTemplateModal
+        open={templateOpen}
+        onClose={() => setTemplateOpen(false)}
+        numberId={conversation.number?.id ?? null}
+        conversationId={id}
+        intro={
+          conversation.window_open
+            ? undefined
+            : "The 24-hour window is closed, so WhatsApp only allows a Meta-approved template. The customer can reply to reopen the chat."
+        }
+        onSent={(m) => {
+          setMessages((prev) => [...prev, m as WhatsAppMessage]);
+          setTimeout(load, 1500);
+          onChanged();
+        }}
+      />
     </>
   );
 }
@@ -587,8 +653,31 @@ function Bubble({ m, onReply }: { m: WhatsAppMessage; onReply?: () => void }) {
         {label && (
           <div className="text-xs font-medium text-slate-500">{label}</div>
         )}
+        {m.template && (
+          <div className="mb-0.5 text-[10px] font-medium tracking-wide text-emerald-700 uppercase">
+            Template · {m.template.name}
+          </div>
+        )}
         {m.media && <Media m={m} />}
+        {m.template?.header && (
+          <p className="font-semibold">{m.template.header}</p>
+        )}
         {m.body && <p className="break-words whitespace-pre-wrap">{m.body}</p>}
+        {m.template?.footer && (
+          <p className="mt-0.5 text-xs text-slate-400">{m.template.footer}</p>
+        )}
+        {m.template && m.template.buttons.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {m.template.buttons.map((b) => (
+              <span
+                key={b}
+                className="rounded-md bg-white px-2 py-0.5 text-xs text-sky-700 ring-1 ring-slate-200"
+              >
+                {b}
+              </span>
+            ))}
+          </div>
+        )}
         <div className="mt-1 flex items-center justify-end gap-1 text-[10px] text-slate-400">
           {out && m.sent_by && <span>{m.sent_by} ·</span>}
           <span>{m.created_at ? formatDateTime(m.created_at) : ""}</span>
@@ -767,5 +856,119 @@ function Avatar({ name }: { name: string }) {
     <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-800">
       {letter}
     </span>
+  );
+}
+
+/** नई chat: contact + business number → approved template (Meta नियम: पहला message template ही) */
+function NewChatModal({
+  numbers,
+  onClose,
+  onStarted,
+}: {
+  numbers: WhatsAppInboxNumber[];
+  onClose: () => void;
+  onStarted: (conversationId: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Contact[]>([]);
+  const [contact, setContact] = useState<Contact | null>(null);
+  const [numberId, setNumberId] = useState<number>(
+    numbers.find((n) => n.is_default)?.id ?? numbers[0]?.id ?? 0,
+  );
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (contact || query.trim().length < 2) return;
+    const t = setTimeout(() => {
+      contactService
+        .list({ search: query.trim() })
+        .then((r) => setResults(r.data.slice(0, 8)))
+        .catch((e) => setError(getErrorMessage(e)));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [query, contact]);
+
+  if (contact) {
+    return (
+      <SendTemplateModal
+        open
+        title={`New chat with ${contact.name ?? contact.phone}`}
+        intro={`WhatsApp requires the first message to a customer to be a Meta-approved template. It will be sent from ${numbers.find((n) => n.id === numberId)?.display_phone_number ?? "your number"} to ${contact.phone}.`}
+        onClose={onClose}
+        numberId={numberId}
+        submit={(templateId, values) =>
+          whatsappTemplateService.startChat(
+            contact.id,
+            numberId,
+            templateId,
+            values,
+          )
+        }
+        onSent={(conversationId) => onStarted(conversationId as string)}
+      />
+    );
+  }
+
+  return (
+    <Modal title="Start a new WhatsApp chat" open onClose={onClose}>
+      <div className="space-y-4">
+        {numbers.length > 1 && (
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium text-slate-700">
+              Send from
+            </span>
+            <select
+              className={`${selectClass} w-full`}
+              value={numberId}
+              onChange={(e) => setNumberId(Number(e.target.value))}
+            >
+              {numbers.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.display_phone_number}
+                  {n.verified_name ? ` · ${n.verified_name}` : ""}
+                  {n.is_default ? " (default)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="block text-sm">
+          <span className="mb-1 block font-medium text-slate-700">Contact</span>
+          <input
+            className={inputClass(false)}
+            placeholder="Search contacts by name or phone"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        {error && <Notice tone="error">{error}</Notice>}
+        <ul className="divide-y divide-slate-100">
+          {query.trim().length >= 2 &&
+            results.map((c) => (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  disabled={c.opt_in_status === "opted_out"}
+                  onClick={() => setContact(c)}
+                  className="flex w-full items-center justify-between px-2 py-2 text-left text-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span>
+                    <span className="font-medium text-slate-900">
+                      {c.name ?? c.phone}
+                    </span>
+                    <span className="ml-2 text-slate-500">{c.phone}</span>
+                  </span>
+                  {c.opt_in_status === "opted_out" && (
+                    <span className="text-xs text-rose-600">Opted out</span>
+                  )}
+                </button>
+              </li>
+            ))}
+        </ul>
+        <p className="text-xs text-slate-400">
+          Only message people who agreed to hear from you on WhatsApp.
+        </p>
+      </div>
+    </Modal>
   );
 }

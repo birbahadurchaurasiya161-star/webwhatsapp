@@ -34,6 +34,7 @@ use App\Http\Controllers\Api\V1\Tenant\TrackingLinkController;
 use App\Http\Controllers\Api\V1\Tenant\WebsiteFormController;
 use App\Http\Controllers\Api\V1\Tenant\WhatsappAccountController;
 use App\Http\Controllers\Api\V1\Tenant\WhatsAppInboxController;
+use App\Http\Controllers\Api\V1\Tenant\WhatsappTemplateController;
 use App\Http\Controllers\Api\V1\Tenant\WhatsappWebhookEventController;
 use App\Http\Controllers\Api\V1\Tenant\YouTubeController;
 use App\Http\Controllers\Api\V1\Webhooks\InstagramWebhookController;
@@ -245,9 +246,17 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             // WhatsApp Inbox — messages भेजना / history / media (inbox.* permissions)
             Route::prefix('whatsapp')->name('whatsapp.')->group(function () {
                 Route::get('/conversations', [WhatsAppInboxController::class, 'index'])->name('conversations.index');
+                Route::post('/conversations', [WhatsAppInboxController::class, 'start'])->middleware('throttle:30,1')->name('conversations.start');
+                Route::post('/conversations/{conversation}/template', [WhatsAppInboxController::class, 'sendTemplate'])->middleware('throttle:60,1')->name('conversations.template');
                 Route::get('/conversations/{conversation}', [WhatsAppInboxController::class, 'show'])->name('conversations.show');
                 Route::patch('/conversations/{conversation}', [WhatsAppInboxController::class, 'update'])->name('conversations.update');
                 Route::post('/conversations/{conversation}/messages', [WhatsAppInboxController::class, 'send'])->middleware('throttle:60,1')->name('conversations.send');
+                // Message templates (Meta review / status)
+                Route::get('/templates', [WhatsappTemplateController::class, 'index'])->name('templates.index');
+                Route::get('/templates/sendable', [WhatsappTemplateController::class, 'sendable'])->name('templates.sendable');
+                Route::post('/templates/sync', [WhatsappTemplateController::class, 'sync'])->middleware('throttle:10,1')->name('templates.sync');
+                Route::post('/templates', [WhatsappTemplateController::class, 'store'])->middleware('throttle:20,1')->name('templates.store');
+                Route::delete('/templates/{template}', [WhatsappTemplateController::class, 'destroy'])->name('templates.destroy');
                 Route::get('/messages/{message}/media', [WhatsAppInboxController::class, 'media'])->whereNumber('message')->name('messages.media');
             });
 

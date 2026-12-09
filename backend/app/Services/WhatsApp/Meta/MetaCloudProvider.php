@@ -305,9 +305,9 @@ class MetaCloudProvider implements WhatsAppProvider
         );
     }
 
-    public function deleteTemplate(WhatsappAccount $account, string $name): void
+    public function deleteTemplate(WhatsappAccount $account, string $name, ?string $providerTemplateId = null): void
     {
-        $this->api->delete("{$account->waba_id}/message_templates", $this->token($account), ['name' => $name]);
+        $this->api->delete("{$account->waba_id}/message_templates", $this->token($account), array_filter(['name' => $name, 'hsm_id' => $providerTemplateId]));
     }
 
     // ───────────────────────── Webhooks ─────────────────────────

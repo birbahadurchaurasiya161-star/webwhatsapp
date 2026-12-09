@@ -74,7 +74,8 @@ interface WhatsAppProvider
 
     public function createTemplate(WhatsappAccount $account, TemplateDraft $draft): TemplateSnapshot;
 
-    public function deleteTemplate(WhatsappAccount $account, string $name): void;
+    /** $providerTemplateId दिया हो तो सिर्फ़ वही language; नहीं तो उस नाम की सारी languages */
+    public function deleteTemplate(WhatsappAccount $account, string $name, ?string $providerTemplateId = null): void;
 
     // ── Webhooks ──
 

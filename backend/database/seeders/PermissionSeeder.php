@@ -69,6 +69,10 @@ class PermissionSeeder extends Seeder
             'tasks.delete' => 'Delete any task',
             'tasks.assign' => 'Assign tasks to team members',
         ],
+        'templates' => [
+            'templates.view' => 'View WhatsApp message templates',
+            'templates.manage' => 'Create, delete and sync WhatsApp message templates',
+        ],
         'campaigns' => [
             'campaigns.view' => 'View campaigns',
             'campaigns.create' => 'Create and edit campaigns',

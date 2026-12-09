@@ -59,7 +59,7 @@ Extension पर भरोसा नहीं — file की **असली byt
 
 ## 8. Conversation Rules / Messaging Window
 भेजने से पहले (और job में दोबारा, क्योंकि queue में रहते हालात बदल सकते हैं):
-- **24-घंटे customer service window**: customer के आख़िरी message से 24 घंटे तक ही free-form; उसके बाद सिर्फ़ approved template (Templates module — on hold)।
+- **24-घंटे customer service window**: customer के आख़िरी message से 24 घंटे तक ही free-form; उसके बाद सिर्फ़ approved template (Inbox → Template, Step 26)।
 - Contact **opted out** → कुछ नहीं भेजते।
 - Number disconnected / account "Needs reconnect" / Meta ने restrict या ban किया / platform Meta app configured नहीं → साफ़ कारण, API call नहीं।
 - Reply हमेशा **उसी business number** से जिस पर customer ने लिखा (window number-wise होती है)।
