@@ -57,4 +57,24 @@ return [
         ],
     ],
 
+    /*
+    | Instagram API with Instagram Login (Business Login for Instagram)
+    | App Dashboard → Instagram → "API setup with Instagram login" वाला Instagram App ID / Secret
+    | (Meta App ID से अलग)। Secrets सिर्फ़ .env में।
+    */
+    'instagram' => [
+        'app_id' => env('INSTAGRAM_APP_ID'),
+        'app_secret' => env('INSTAGRAM_APP_SECRET'),
+        'graph_version' => env('INSTAGRAM_GRAPH_VERSION', env('META_GRAPH_VERSION', 'v23.0')),
+        'graph_url' => env('INSTAGRAM_GRAPH_URL', 'https://graph.instagram.com'),
+        'oauth_url' => env('INSTAGRAM_OAUTH_URL', 'https://www.instagram.com/oauth/authorize'),
+        'token_url' => env('INSTAGRAM_TOKEN_URL', 'https://api.instagram.com/oauth/access_token'),
+        // सिर्फ़ messaging के लिए ज़रूरी (comments / publishing / insights नहीं माँगते)
+        'scopes' => [
+            'instagram_business_basic',
+            'instagram_business_manage_messages',
+        ],
+        'webhook_fields' => ['messages', 'messaging_postbacks', 'messaging_seen', 'message_reactions', 'messaging_referral'],
+    ],
+
 ];

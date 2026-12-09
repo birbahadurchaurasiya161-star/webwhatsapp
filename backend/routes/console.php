@@ -14,3 +14,6 @@ Schedule::command('tasks:send-reminders')->everyMinute()->withoutOverlapping();
 
 // Facebook Lead Ads: token health (रद्द / expire होने वाले tokens → "Reconnect" + email)
 Schedule::command('facebook:check-connections')->dailyAt('03:30')->withoutOverlapping();
+
+// Instagram: 60-दिन token expire से पहले refresh + रद्द accounts → "Reconnect" + email
+Schedule::command('instagram:check-accounts')->dailyAt('04:00')->withoutOverlapping();

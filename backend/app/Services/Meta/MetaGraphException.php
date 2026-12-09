@@ -29,7 +29,8 @@ class MetaGraphException extends RuntimeException
     public function isTransient(): bool
     {
         return $this->httpStatus >= 500
+            || $this->httpStatus === 429
             || $this->httpStatus === 0
-            || in_array($this->metaCode, [1, 2, 4, 17, 32, 341, 613, 80001, 80004], true);
+            || in_array($this->metaCode, [1, 2, 4, 17, 32, 341, 613, 80001, 80002, 80004, 80006], true);
     }
 }

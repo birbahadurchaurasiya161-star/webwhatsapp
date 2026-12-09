@@ -20,6 +20,8 @@ use App\Http\Controllers\Api\V1\Tenant\ContactController;
 use App\Http\Controllers\Api\V1\Tenant\ConversationController;
 use App\Http\Controllers\Api\V1\Tenant\DashboardController as TenantDashboardController;
 use App\Http\Controllers\Api\V1\Tenant\FacebookLeadAdsController;
+use App\Http\Controllers\Api\V1\Tenant\InstagramController;
+use App\Http\Controllers\Api\V1\Tenant\InstagramConversationController;
 use App\Http\Controllers\Api\V1\Tenant\IntegrationController;
 use App\Http\Controllers\Api\V1\Tenant\LeadController;
 use App\Http\Controllers\Api\V1\Tenant\LeadNoteController;
@@ -28,6 +30,7 @@ use App\Http\Controllers\Api\V1\Tenant\RoleController;
 use App\Http\Controllers\Api\V1\Tenant\TaskController;
 use App\Http\Controllers\Api\V1\Tenant\TeamController;
 use App\Http\Controllers\Api\V1\Tenant\WhatsappAccountController;
+use App\Http\Controllers\Api\V1\Webhooks\InstagramWebhookController;
 use App\Http\Controllers\Api\V1\Webhooks\MetaWebhookController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use Illuminate\Support\Facades\Route;
@@ -104,6 +107,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('/deauthorize', [MetaWebhookController::class, 'deauthorize'])->name('deauthorize');
         Route::post('/data-deletion', [MetaWebhookController::class, 'dataDeletion'])->name('data-deletion');
         Route::get('/data-deletion/{code}', [MetaWebhookController::class, 'deletionStatus'])->name('deletion-status');
+
+        // Instagram API with Instagram Login
+        Route::get('/instagram', [InstagramWebhookController::class, 'verify'])->name('instagram.verify');
+        Route::post('/instagram', [InstagramWebhookController::class, 'receive'])->name('instagram');
+        Route::post('/instagram/deauthorize', [InstagramWebhookController::class, 'deauthorize'])->name('instagram.deauthorize');
+        Route::post('/instagram/data-deletion', [InstagramWebhookController::class, 'dataDeletion'])->name('instagram.data-deletion');
     });
 
     /*
@@ -176,6 +185,25 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::apiResource('whatsapp-accounts', WhatsappAccountController::class)->only(['index', 'show']);
             Route::apiResource('conversations', ConversationController::class)->only(['index', 'show']);
             // Facebook Lead Ads (integrations.manage) — show से पहले, ताकि "facebook" को {integration} न समझा जाए
+            // Instagram accounts (integrations.manage)
+            Route::prefix('integrations/instagram')->name('integrations.instagram.')->group(function () {
+                Route::get('/', [InstagramController::class, 'index'])->name('index');
+                Route::post('/connect', [InstagramController::class, 'connect'])->middleware('throttle:20,1')->name('connect');
+                Route::post('/callback', [InstagramController::class, 'callback'])->middleware('throttle:20,1')->name('callback');
+                Route::post('/accounts/{account}/check', [InstagramController::class, 'check'])->middleware('throttle:10,1')->name('check');
+                Route::post('/accounts/{account}/subscribe', [InstagramController::class, 'subscribe'])->middleware('throttle:10,1')->name('subscribe');
+                Route::patch('/accounts/{account}', [InstagramController::class, 'update'])->name('update');
+                Route::delete('/accounts/{account}', [InstagramController::class, 'destroy'])->name('destroy');
+            });
+
+            // Instagram DMs (inbox.* permissions)
+            Route::prefix('instagram/conversations')->name('instagram.conversations.')->group(function () {
+                Route::get('/', [InstagramConversationController::class, 'index'])->name('index');
+                Route::get('/{conversation}', [InstagramConversationController::class, 'show'])->name('show');
+                Route::patch('/{conversation}', [InstagramConversationController::class, 'update'])->name('update');
+                Route::post('/{conversation}/messages', [InstagramConversationController::class, 'reply'])->middleware('throttle:60,1')->name('reply');
+            });
+
             Route::prefix('integrations/facebook')->name('integrations.facebook.')->group(function () {
                 Route::get('/', [FacebookLeadAdsController::class, 'show'])->name('show');
                 Route::delete('/', [FacebookLeadAdsController::class, 'disconnect'])->name('disconnect');

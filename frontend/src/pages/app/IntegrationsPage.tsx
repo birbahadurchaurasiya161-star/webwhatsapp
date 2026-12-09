@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useLocation } from 'react-router'
+import { InstagramCard } from '@/components/integrations/InstagramCard'
 import { AlertIcon, CheckIcon, DownloadIcon, FacebookIcon, RefreshIcon, SpinnerIcon } from '@/components/icons'
 import { Card, ErrorBlock, LoadingBlock, Modal, Notice, PageHeader, StatusBadge } from '@/components/ui/panel'
 import { useApiData } from '@/hooks/useApiData'
@@ -85,6 +86,8 @@ export function IntegrationsPage() {
           onImport={(form) => run(`import-${form.id}`, () => facebookService.importForm(form.id))}
         />
       ) : null}
+
+      <InstagramCard onNotice={(tone, text) => setNotice({ tone, text })} />
 
       <Modal title="Disconnect Facebook?" open={confirmDisconnect} onClose={() => setConfirmDisconnect(false)}>
         <p className="text-sm text-slate-600">

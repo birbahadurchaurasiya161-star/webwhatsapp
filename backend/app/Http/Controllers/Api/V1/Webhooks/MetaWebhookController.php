@@ -136,7 +136,9 @@ class MetaWebhookController extends Controller
             'confirmation_code' => $code,
             'status' => 'completed',
             'completed_at' => $event->processed_at?->toIso8601String(),
-            'details' => 'Facebook access tokens, connected pages and lead form settings linked to this Facebook account have been deleted.',
+            'details' => ($event->payload['product'] ?? null) === 'instagram'
+                ? 'The Instagram access token, connected account and its message history linked to this Instagram account have been deleted.'
+                : 'Facebook access tokens, connected pages and lead form settings linked to this Facebook account have been deleted.',
         ]);
     }
 

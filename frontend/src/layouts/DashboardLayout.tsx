@@ -9,6 +9,7 @@ import {
   ContactsIcon,
   GridIcon,
   InboxIcon,
+  InstagramIcon,
   LogoutIcon,
   MegaphoneIcon,
   MenuIcon,
@@ -29,6 +30,7 @@ const NAV_GROUPS: { title?: string; items: NavItem[] }[] = [
     items: [
       { to: '/dashboard', label: 'Dashboard', icon: GridIcon },
       { to: '/inbox', label: 'WhatsApp Inbox', icon: InboxIcon },
+      { to: '/instagram', label: 'Instagram DMs', icon: InstagramIcon },
       { to: '/contacts', label: 'Contacts', icon: ContactsIcon },
       { to: '/leads', label: 'Leads', icon: TargetIcon },
       { to: '/tasks', label: 'Tasks', icon: TaskIcon },

@@ -39,6 +39,8 @@ import { LeadsPage } from '@/pages/app/LeadsPage'
 import { DashboardPage } from '@/pages/app/DashboardPage'
 import { FacebookCallbackPage } from '@/pages/app/FacebookCallbackPage'
 import { IntegrationsPage } from '@/pages/app/IntegrationsPage'
+import { InstagramCallbackPage } from '@/pages/app/InstagramCallbackPage'
+import { InstagramInboxPage } from '@/pages/app/InstagramInboxPage'
 import { SettingsPage } from '@/pages/app/SettingsPage'
 import { TeamPage } from '@/pages/app/TeamPage'
 import { HomePage } from '@/pages/HomePage'
@@ -138,6 +140,8 @@ export const router = createBrowserRouter([
       { path: 'team', element: <TeamPage /> },
       { path: 'integrations', element: <IntegrationsPage /> },
       { path: 'integrations/facebook/callback', element: <FacebookCallbackPage /> },
+      { path: 'integrations/instagram/callback', element: <InstagramCallbackPage /> },
+      { path: 'instagram', element: <InstagramInboxPage /> },
       { path: 'settings', element: <SettingsPage /> },
       ...COMING_SOON.map(({ path, ...props }) => ({ path, element: <ComingSoonPage {...props} /> })),
     ],
