@@ -12,4 +12,5 @@ enum WhatsappAccountStatus: string
     case Disconnected = 'disconnected';
     case Restricted = 'restricted';
     case Banned = 'banned';
+    case Error = 'error';            // token रद्द / permission हटी → "Needs reconnect"
 }

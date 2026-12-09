@@ -13,6 +13,7 @@ use App\Services\WhatsApp\Data\OutboundMessage;
 use App\Services\WhatsApp\Data\SendResult;
 use App\Services\WhatsApp\Data\TemplateDraft;
 use App\Services\WhatsApp\Data\TemplateSnapshot;
+use App\Services\WhatsApp\Data\TokenStatus;
 use App\Services\WhatsApp\Events\WebhookEvent;
 use App\Services\WhatsApp\WhatsAppProviderException;
 
@@ -32,6 +33,17 @@ interface WhatsAppProvider
     // ── Onboarding / account ──
 
     public function completeSignup(OnboardingPayload $payload): ConnectedAccount;
+
+    /**
+     * पहले से बना token (Meta developer test setup / system user token) से WABA जोड़ना —
+     * token की validity, app, permissions और WABA access provider पर जाँचे जाते हैं।
+     *
+     * @param  list<string>  $phoneNumberIds
+     */
+    public function connectWithToken(string $accessToken, string $wabaId, array $phoneNumberIds = []): ConnectedAccount;
+
+    /** Stored token अभी valid है? (expiry, permissions) */
+    public function checkToken(WhatsappAccount $account): TokenStatus;
 
     public function syncAccount(WhatsappAccount $account): AccountSnapshot;
 

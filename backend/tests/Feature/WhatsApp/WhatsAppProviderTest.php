@@ -157,7 +157,7 @@ it('rejects signup tokens with missing permissions or from another app', functio
     expect(fn () => $this->meta->completeSignup(new OnboardingPayload('C', 'WABA1')))->toThrow(WhatsAppProviderException::class, 'whatsapp_business_messaging');
 
     $debug(['app_id' => '999']);
-    expect(fn () => $this->meta->completeSignup(new OnboardingPayload('C', 'WABA1')))->toThrow(WhatsAppProviderException::class, 'could not be verified');
+    expect(fn () => $this->meta->completeSignup(new OnboardingPayload('C', 'WABA1')))->toThrow(WhatsAppProviderException::class, 'different Meta app');
 
     config(['services.meta.app_secret' => '']);
     try {

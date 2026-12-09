@@ -196,7 +196,14 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::put('/roles/{role}', [RoleController::class, 'update'])->whereNumber('role')->name('roles.update');
                 Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->whereNumber('role')->name('roles.destroy');
             });
-            Route::apiResource('whatsapp-accounts', WhatsappAccountController::class)->only(['index', 'show']);
+            // WhatsApp Cloud API connection (whatsapp.view / whatsapp.manage)
+            Route::post('/whatsapp-accounts', [WhatsappAccountController::class, 'store'])->middleware('throttle:10,1')->name('whatsapp-accounts.store');
+            Route::post('/whatsapp-accounts/{whatsappAccount}/reconnect', [WhatsappAccountController::class, 'reconnect'])->middleware('throttle:10,1')->name('whatsapp-accounts.reconnect');
+            Route::post('/whatsapp-accounts/{whatsappAccount}/health-check', [WhatsappAccountController::class, 'healthCheck'])->middleware('throttle:10,1')->name('whatsapp-accounts.health-check');
+            Route::get('/whatsapp-accounts/{whatsappAccount}/logs', [WhatsappAccountController::class, 'logs'])->name('whatsapp-accounts.logs');
+            Route::post('/whatsapp-numbers/{whatsappNumber}/register', [WhatsappAccountController::class, 'registerNumber'])->middleware('throttle:5,1')->name('whatsapp-numbers.register');
+            Route::post('/whatsapp-numbers/{whatsappNumber}/default', [WhatsappAccountController::class, 'makeDefault'])->name('whatsapp-numbers.default');
+            Route::apiResource('whatsapp-accounts', WhatsappAccountController::class)->only(['index', 'show', 'destroy'])->parameters(['whatsapp-accounts' => 'whatsappAccount']);
             Route::apiResource('conversations', ConversationController::class)->only(['index', 'show']);
             // Facebook Lead Ads (integrations.manage) — show से पहले, ताकि "facebook" को {integration} न समझा जाए
             // YouTube lead tracking

@@ -3,6 +3,7 @@
 namespace App\Services\WhatsApp\Meta;
 
 use App\Services\WhatsApp\Data\MediaFile;
+use App\Services\WhatsApp\WhatsAppApiLogger;
 use App\Services\WhatsApp\WhatsAppProviderException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -15,9 +16,12 @@ use Illuminate\Support\Facades\Http;
  *  - Token सिर्फ़ Authorization header में + appsecret_proof (token चोरी हो तो भी app secret बिना बेकार)
  *  - JSON body (messages / templates), multipart (media), form (register / subscribe)
  *  - हर error → MetaErrorClassifier → WhatsAppProviderException
+ *  - हर call → WhatsAppApiLogger (सिर्फ़ path, status, error; कोई secret नहीं)
  */
 class CloudApiClient
 {
+    public function __construct(private readonly WhatsAppApiLogger $logger) {}
+
     public function baseUrl(): string
     {
         return rtrim((string) config('services.meta.graph_url'), '/').'/'.config('services.meta.graph_version');
@@ -26,59 +30,92 @@ class CloudApiClient
     /** @param  array<string, mixed>  $query */
     public function get(string $path, string $token, array $query = []): array
     {
-        return $this->decode($this->attempt(fn () => $this->request($token)->get($this->url($path), $query)));
+        return $this->run('GET', $this->url($path), fn () => $this->request($token)->get($this->url($path), $query));
     }
 
     /** @param  array<string, mixed>  $body */
     public function postJson(string $path, string $token, array $body = []): array
     {
-        return $this->decode($this->attempt(fn () => $this->request($token)->asJson()->post($this->url($path), $body)));
+        return $this->run('POST', $this->url($path), fn () => $this->request($token)->asJson()->post($this->url($path), $body));
     }
 
     /** @param  array<string, mixed>  $query */
     public function delete(string $path, string $token, array $query = []): array
     {
-        return $this->decode($this->attempt(fn () => $this->request($token)->delete($this->url($path).($query ? '?'.http_build_query($query) : ''))));
+        return $this->run('DELETE', $this->url($path), fn () => $this->request($token)->delete($this->url($path).($query ? '?'.http_build_query($query) : '')));
     }
 
     /** @param  array<string, string>  $fields */
     public function upload(string $path, string $token, MediaFile $file, array $fields): array
     {
-        return $this->decode($this->attempt(fn () => $this->request($token, (int) config('whatsapp.meta.media_timeout'))
+        return $this->run('POST', $this->url($path), fn () => $this->request($token, (int) config('whatsapp.meta.media_timeout'))
             ->attach('file', $file->contents, $file->filename ?? 'upload', ['Content-Type' => $file->mimeType])
-            ->post($this->url($path), $fields)));
+            ->post($this->url($path), $fields));
     }
 
     /** Media URL (lookaside.fbsbx.com) — इसी token से, सिर्फ़ ~5 मिनट valid */
     public function download(string $url, string $token): Response
     {
-        $response = $this->attempt(fn () => Http::withToken($token)->timeout((int) config('whatsapp.meta.media_timeout'))->connectTimeout(10)->get($url));
-        if ($response->failed()) {
-            $this->decode($response);
-        }
+        $response = null;
+        $this->run('GET', $url, function () use ($url, $token, &$response) {
+            return $response = Http::withToken($token)->timeout((int) config('whatsapp.meta.media_timeout'))->connectTimeout(10)->get($url);
+        }, raw: true);
 
         return $response;
     }
 
-    /** OAuth endpoints (token नहीं, app credentials) */
+    /** OAuth endpoints (token नहीं, app credentials — log में सिर्फ़ path) */
     public function oauth(string $path, array $query): array
     {
-        return $this->decode($this->attempt(fn () => Http::acceptJson()->timeout(20)->connectTimeout(10)->get($this->url($path), [
+        return $this->run('GET', $this->url($path), fn () => Http::acceptJson()->timeout(20)->connectTimeout(10)->get($this->url($path), [
             'client_id' => config('services.meta.app_id'),
             'client_secret' => config('services.meta.app_secret'),
             ...$query,
-        ])));
+        ]));
     }
 
-    /** debug_token — token किसका है, कौन-सी permissions, किन WABA पर */
+    /** debug_token — token किसका है, कौन-सी permissions, किन WABA पर, कब expire */
     public function debugToken(string $token): array
     {
         $app = config('services.meta.app_id').'|'.config('services.meta.app_secret');
 
-        return $this->decode($this->attempt(fn () => Http::acceptJson()->timeout(20)->withToken($app)->get($this->url('debug_token'), ['input_token' => $token])))['data'] ?? [];
+        return $this->run('GET', $this->url('debug_token'), fn () => Http::acceptJson()->timeout(20)->connectTimeout(10)->withToken($app)->get($this->url('debug_token'), ['input_token' => $token]))['data'] ?? [];
     }
 
     // ───────────────────────── internals ─────────────────────────
+
+    /** Call + timing + error mapping + log */
+    private function run(string $method, string $url, callable $call, bool $raw = false): array
+    {
+        $start = hrtime(true);
+        $ms = fn () => (int) ((hrtime(true) - $start) / 1_000_000);
+
+        try {
+            /** @var Response $response */
+            $response = $call();
+        } catch (ConnectionException) {
+            $e = new WhatsAppProviderException('Could not reach WhatsApp. Please try again.', WhatsAppProviderException::TRANSIENT);
+            $this->logger->record($method, $url, null, $ms(), $e);
+
+            throw $e;
+        }
+
+        $json = $raw && $response->successful() ? [] : $response->json();
+        $json = is_array($json) ? $json : [];
+
+        if ($response->successful() && ! isset($json['error'])) {
+            $this->logger->record($method, $url, $response->status(), $ms());
+
+            return $json;
+        }
+
+        $error = is_array($json['error'] ?? null) ? $json['error'] : ['message' => 'WhatsApp request failed (HTTP '.$response->status().').'];
+        $retryAfter = $response->header('Retry-After');
+        $e = MetaErrorClassifier::fromGraph($error, $response->status(), is_numeric($retryAfter) ? (int) $retryAfter : null);
+        $this->logger->record($method, $url, $response->status(), $ms(), $e, isset($error['fbtrace_id']) ? (string) $error['fbtrace_id'] : null);
+
+        throw $e;
+    }
 
     private function request(string $token, ?int $timeout = null): PendingRequest
     {
@@ -92,32 +129,5 @@ class CloudApiClient
     private function url(string $path): string
     {
         return $this->baseUrl().'/'.ltrim($path, '/');
-    }
-
-    private function attempt(callable $call): Response
-    {
-        try {
-            return $call();
-        } catch (ConnectionException) {
-            throw new WhatsAppProviderException('Could not reach WhatsApp. Please try again.', WhatsAppProviderException::TRANSIENT);
-        }
-    }
-
-    private function decode(Response $response): array
-    {
-        $json = $response->json();
-        $json = is_array($json) ? $json : [];
-
-        if ($response->successful() && ! isset($json['error'])) {
-            return $json;
-        }
-
-        $retryAfter = $response->header('Retry-After');
-
-        throw MetaErrorClassifier::fromGraph(
-            is_array($json['error'] ?? null) ? $json['error'] : ['message' => 'WhatsApp request failed (HTTP '.$response->status().').'],
-            $response->status(),
-            is_numeric($retryAfter) ? (int) $retryAfter : null,
-        );
     }
 }

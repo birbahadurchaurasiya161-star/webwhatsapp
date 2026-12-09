@@ -19,10 +19,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * 🔒 access_token: DB में encrypted सेव होता है, और Hidden है — JSON/API response में कभी नहीं आता।
  */
 #[Fillable([
-    'tenant_id', 'provider', 'waba_id', 'meta_business_id', 'name', 'currency', 'timezone_id',
+    'tenant_id', 'provider', 'connection_method', 'waba_id', 'meta_business_id', 'name', 'currency', 'timezone_id',
     'message_template_namespace', 'access_token', 'token_type', 'token_expires_at', 'granted_scopes',
     'status', 'account_review_status', 'business_verification_status', 'webhook_subscribed_at',
-    'last_synced_at', 'last_error', 'reconnect_notified_at', 'connected_by',
+    'last_synced_at', 'last_health_check_at', 'last_error', 'reconnect_notified_at', 'connected_by',
 ])]
 #[Hidden(['access_token'])]
 class WhatsappAccount extends Model
@@ -39,6 +39,7 @@ class WhatsappAccount extends Model
             'webhook_subscribed_at' => 'datetime',
             'granted_scopes' => 'array',
             'last_synced_at' => 'datetime',
+            'last_health_check_at' => 'datetime',
             'reconnect_notified_at' => 'datetime',
         ];
     }

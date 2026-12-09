@@ -16,6 +16,7 @@ final readonly class NumberSnapshot
         public ?string $throughputLevel = null,
         public ?string $platformType = null,
         public ?string $providerStatus = null,       // CONNECTED, FLAGGED, RESTRICTED, PENDING …
+        public bool $isTestNumber = false,           // Meta developer test number (सिर्फ़ verified recipients)
     ) {}
 
     /** @return array<string, mixed> whatsapp_numbers columns */
@@ -31,6 +32,7 @@ final readonly class NumberSnapshot
             'messaging_limit_tier' => $this->messagingLimitTier,
             'throughput_level' => $this->throughputLevel,
             'platform_type' => $this->platformType,
+            'is_test_number' => $this->isTestNumber,
         ], fn ($v) => $v !== null);
     }
 }

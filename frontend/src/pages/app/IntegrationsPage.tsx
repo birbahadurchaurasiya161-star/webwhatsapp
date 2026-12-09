@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { InstagramCard } from '@/components/integrations/InstagramCard'
+import { WhatsAppCard } from '@/components/integrations/WhatsAppCard'
 import { AlertIcon, CheckIcon, DownloadIcon, FacebookIcon, RefreshIcon, SpinnerIcon, YouTubeIcon } from '@/components/icons'
 import { Card, ErrorBlock, LoadingBlock, Modal, Notice, PageHeader, StatusBadge } from '@/components/ui/panel'
 import { useApiData } from '@/hooks/useApiData'
@@ -68,6 +69,8 @@ export function IntegrationsPage() {
       <PageHeader title="Integrations" description="Bring leads into your CRM automatically from the tools you already use." />
 
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+
+      <WhatsAppCard onNotice={(tone, text) => setNotice({ tone, text })} />
 
       {loading && !data ? (
         <LoadingBlock />

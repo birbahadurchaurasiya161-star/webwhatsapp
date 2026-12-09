@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\User;
 use App\Services\WhatsApp\ProviderRegistry;
+use App\Services\WhatsApp\WhatsAppApiLogger;
 use App\Support\Tenancy\CurrentTenant;
 use App\Support\Tenancy\TenantPermissions;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -31,6 +32,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(TenantPermissions::class);
         // WhatsApp provider (Meta Cloud / future BSP) — account->provider से implementation
         $this->app->scoped(ProviderRegistry::class);
+        $this->app->scoped(WhatsAppApiLogger::class);
     }
 
     /**

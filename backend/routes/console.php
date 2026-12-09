@@ -20,3 +20,6 @@ Schedule::command('instagram:check-accounts')->dailyAt('04:00')->withoutOverlapp
 
 // YouTube: channel आँकड़े refresh + Google access रद्द → "Reconnect" + email; 30 दिन पुराना data हटाओ
 Schedule::command('youtube:check-channels')->dailyAt('05:00')->withoutOverlapping();
+
+// WhatsApp: token / permissions / account review / number quality — रोज़; खराब token → "Needs reconnect" + email; 30 दिन पुराने API logs हटाओ
+Schedule::command('whatsapp:check-accounts')->dailyAt('02:30')->withoutOverlapping();

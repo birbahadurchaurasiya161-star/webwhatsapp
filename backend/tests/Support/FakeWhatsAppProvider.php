@@ -14,6 +14,7 @@ use App\Services\WhatsApp\Data\OutboundMessage;
 use App\Services\WhatsApp\Data\SendResult;
 use App\Services\WhatsApp\Data\TemplateDraft;
 use App\Services\WhatsApp\Data\TemplateSnapshot;
+use App\Services\WhatsApp\Data\TokenStatus;
 use App\Services\WhatsApp\WhatsAppProviderException;
 
 /**
@@ -53,6 +54,21 @@ class FakeWhatsAppProvider implements WhatsAppProvider
 
         return new ConnectedAccount('FAKE_TOKEN', 'business_integration', null, ['whatsapp_business_management', 'whatsapp_business_messaging'],
             new AccountSnapshot($waba, 'Fake Business'), [new NumberSnapshot($payload->phoneNumberIds[0] ?? 'PN_FAKE', '+91 90000 00000', 'Fake Business', 'APPROVED', 'VERIFIED', 'green', 'TIER_1K')]);
+    }
+
+    public function connectWithToken(string $accessToken, string $wabaId, array $phoneNumberIds = []): ConnectedAccount
+    {
+        $this->record('connectWithToken');
+
+        return new ConnectedAccount($accessToken, 'system_user', null, ['whatsapp_business_management', 'whatsapp_business_messaging'],
+            new AccountSnapshot($wabaId, 'Fake Business'), [new NumberSnapshot($phoneNumberIds[0] ?? 'PN_FAKE', '+91 90000 00000', 'Fake Business')]);
+    }
+
+    public function checkToken(WhatsappAccount $account): TokenStatus
+    {
+        $this->record('checkToken');
+
+        return new TokenStatus(true, 'system_user', null, ['whatsapp_business_management', 'whatsapp_business_messaging']);
     }
 
     public function syncAccount(WhatsappAccount $account): AccountSnapshot

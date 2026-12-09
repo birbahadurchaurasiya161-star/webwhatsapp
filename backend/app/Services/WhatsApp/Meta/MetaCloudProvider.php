@@ -14,6 +14,7 @@ use App\Services\WhatsApp\Data\OutboundMessage;
 use App\Services\WhatsApp\Data\SendResult;
 use App\Services\WhatsApp\Data\TemplateDraft;
 use App\Services\WhatsApp\Data\TemplateSnapshot;
+use App\Services\WhatsApp\Data\TokenStatus;
 use App\Services\WhatsApp\WhatsAppProviderException as E;
 use Carbon\CarbonImmutable;
 
@@ -43,7 +44,7 @@ class MetaCloudProvider implements WhatsAppProvider
     // ───────────────────────── Onboarding / account ─────────────────────────
 
     /**
-     * Embedded Signup: code → business integration system user token → debug_token से जाँच → WABA + numbers।
+     * Embedded Signup: code → business integration system user token → वही जाँच जो manual token की।
      * Frontend (postMessage) के WABA / number ids सिर्फ़ तभी माने जाते हैं जब token उन्हीं पर granted हो।
      */
     public function completeSignup(OnboardingPayload $payload): ConnectedAccount
@@ -56,25 +57,76 @@ class MetaCloudProvider implements WhatsAppProvider
             throw new E('Meta did not return an access token. Please try connecting again.', E::AUTH);
         }
 
+        return $this->verifyAndFetch($accessToken, $payload->wabaId, $payload->phoneNumberIds, 'business_integration');
+    }
+
+    public function connectWithToken(string $accessToken, string $wabaId, array $phoneNumberIds = []): ConnectedAccount
+    {
+        $this->assertConfigured();
+
+        return $this->verifyAndFetch(trim($accessToken), $wabaId, $phoneNumberIds);
+    }
+
+    public function checkToken(WhatsappAccount $account): TokenStatus
+    {
+        $this->assertConfigured();
+        if (! $account->access_token) {
+            return new TokenStatus(false, null, null, reason: 'No access token is stored. Please reconnect WhatsApp.');
+        }
+
+        $debug = $this->api->debugToken((string) $account->access_token);
+        $scopes = array_values(array_map('strval', (array) ($debug['scopes'] ?? [])));
+        $missing = array_values(array_diff((array) config('whatsapp.meta.required_scopes'), $scopes));
+        $expires = (int) ($debug['expires_at'] ?? 0);
+        $valid = (bool) ($debug['is_valid'] ?? false) && (string) ($debug['app_id'] ?? '') === (string) config('services.meta.app_id');
+
+        return new TokenStatus(
+            valid: $valid && $missing === [],
+            type: $this->tokenType($debug),
+            expiresAt: $expires > 0 ? CarbonImmutable::createFromTimestampUTC($expires) : null,
+            scopes: $scopes,
+            missingScopes: $missing,
+            reason: match (true) {
+                ! $valid => (string) ($debug['error']['message'] ?? 'The WhatsApp access token has expired or was revoked.'),
+                $missing !== [] => 'WhatsApp permissions were removed: '.implode(', ', $missing).'.',
+                default => null,
+            },
+        );
+    }
+
+    /**
+     * Token → debug_token (हमारा app? valid? permissions? इस WABA पर access?) → WABA + numbers।
+     *
+     * @param  list<string>  $phoneNumberIds
+     */
+    private function verifyAndFetch(string $accessToken, ?string $wabaId, array $phoneNumberIds, ?string $forceType = null): ConnectedAccount
+    {
+        if ($accessToken === '') {
+            throw new E('Please paste the access token.', E::INVALID);
+        }
+
         $debug = $this->api->debugToken($accessToken);
-        if (! ($debug['is_valid'] ?? false) || (string) ($debug['app_id'] ?? '') !== (string) config('services.meta.app_id')) {
-            throw new E('The WhatsApp sign-in could not be verified. Please try connecting again.', E::AUTH);
+        if (! ($debug['is_valid'] ?? false)) {
+            throw new E('This access token is not valid or has expired. Generate a new token in Meta and try again.', E::AUTH);
+        }
+        if ((string) ($debug['app_id'] ?? '') !== (string) config('services.meta.app_id')) {
+            throw new E('This token belongs to a different Meta app. Use a token generated for this platform’s Meta app.', E::AUTH);
         }
 
         $scopes = array_values(array_map('strval', (array) ($debug['scopes'] ?? [])));
         $missing = array_diff((array) config('whatsapp.meta.required_scopes'), $scopes);
         if ($missing !== []) {
-            throw new E('Please allow all requested WhatsApp permissions ('.implode(', ', $missing).') and try again.', E::AUTH);
+            throw new E('The token is missing required permissions: '.implode(', ', $missing).'.', E::AUTH);
         }
 
-        $wabaId = $this->resolveWaba($payload->wabaId, $debug);
+        $wabaId = $this->resolveWaba($wabaId, $debug);
         $account = $this->fetchAccount($wabaId, $accessToken);
         $numbers = $this->fetchNumbers($wabaId, $accessToken);
 
         $known = array_map(fn (NumberSnapshot $n) => $n->phoneNumberId, $numbers);
-        foreach ($payload->phoneNumberIds as $id) {
+        foreach ($phoneNumberIds as $id) {
             if (! in_array($id, $known, true)) {
-                throw new E('The selected phone number does not belong to this WhatsApp Business Account.', E::INVALID);
+                throw new E('The phone number ID does not belong to this WhatsApp Business Account.', E::INVALID);
             }
         }
 
@@ -82,12 +134,23 @@ class MetaCloudProvider implements WhatsAppProvider
 
         return new ConnectedAccount(
             accessToken: $accessToken,
-            tokenType: 'business_integration',
+            tokenType: $forceType ?? $this->tokenType($debug) ?? 'user',
             expiresAt: $expires > 0 ? CarbonImmutable::createFromTimestampUTC($expires) : null,
             scopes: $scopes,
             account: $account,
             numbers: $numbers,
         );
+    }
+
+    private function tokenType(array $debug): ?string
+    {
+        return match (strtoupper((string) ($debug['type'] ?? ''))) {
+            'SYSTEM_USER' => 'system_user',
+            'USER' => 'user',
+            'BUSINESS_INTEGRATION_SYSTEM_USER' => 'business_integration',
+            '' => null,
+            default => strtolower((string) $debug['type']),
+        };
     }
 
     public function syncAccount(WhatsappAccount $account): AccountSnapshot
@@ -302,7 +365,17 @@ class MetaCloudProvider implements WhatsAppProvider
             throughputLevel: $n['throughput']['level'] ?? null,
             platformType: $n['platform_type'] ?? null,
             providerStatus: $n['status'] ?? null,
+            isTestNumber: $this->looksLikeTestNumber((string) ($n['display_phone_number'] ?? '')),
         ), array_filter((array) ($res['data'] ?? []), fn ($n) => isset($n['id']))));
+    }
+
+    /**
+     * Meta developer test numbers US +1 555 range में मिलते हैं (API में अलग flag नहीं) —
+     * यह सिर्फ़ UI label / सावधानी के लिए; कोई approval या सीमा इससे तय नहीं होती।
+     */
+    private function looksLikeTestNumber(string $display): bool
+    {
+        return str_starts_with(preg_replace('/\D/', '', $display), '1555');
     }
 
     /** Token के granular scopes में WABA होना चाहिए */
