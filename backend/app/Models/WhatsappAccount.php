@@ -19,8 +19,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * 🔒 access_token: DB में encrypted सेव होता है, और Hidden है — JSON/API response में कभी नहीं आता।
  */
 #[Fillable([
-    'tenant_id', 'waba_id', 'meta_business_id', 'name', 'currency', 'access_token',
-    'token_expires_at', 'status', 'webhook_subscribed_at', 'connected_by',
+    'tenant_id', 'provider', 'waba_id', 'meta_business_id', 'name', 'currency', 'timezone_id',
+    'message_template_namespace', 'access_token', 'token_type', 'token_expires_at', 'granted_scopes',
+    'status', 'account_review_status', 'business_verification_status', 'webhook_subscribed_at',
+    'last_synced_at', 'last_error', 'reconnect_notified_at', 'connected_by',
 ])]
 #[Hidden(['access_token'])]
 class WhatsappAccount extends Model
@@ -35,6 +37,9 @@ class WhatsappAccount extends Model
             'token_expires_at' => 'datetime',
             'status' => WhatsappAccountStatus::class,
             'webhook_subscribed_at' => 'datetime',
+            'granted_scopes' => 'array',
+            'last_synced_at' => 'datetime',
+            'reconnect_notified_at' => 'datetime',
         ];
     }
 
@@ -45,6 +50,11 @@ class WhatsappAccount extends Model
     }
 
     /** @return BelongsTo<User, $this> */
+    public function templates(): HasMany
+    {
+        return $this->hasMany(WhatsappTemplate::class);
+    }
+
     public function connectedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'connected_by');

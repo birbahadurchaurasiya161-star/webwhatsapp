@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Services\WhatsApp\ProviderRegistry;
 use App\Support\Tenancy\CurrentTenant;
 use App\Support\Tenancy\TenantPermissions;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -28,6 +29,8 @@ class AppServiceProvider extends ServiceProvider
         // हर request/job के लिए एक ही CurrentTenant object (request ख़त्म → साफ़)
         $this->app->scoped(CurrentTenant::class);
         $this->app->scoped(TenantPermissions::class);
+        // WhatsApp provider (Meta Cloud / future BSP) — account->provider से implementation
+        $this->app->scoped(ProviderRegistry::class);
     }
 
     /**

@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * contacts 🏢 — ग्राहक / WhatsApp user। (tenant_id, phone) unique।
  */
 #[Fillable([
-    'tenant_id', 'name', 'phone', 'wa_id', 'email', 'company', 'address', 'country_code', 'avatar_path',
+    'tenant_id', 'name', 'phone', 'wa_id', 'bsuid', 'email', 'company', 'address', 'country_code', 'avatar_path',
     'opt_in_status', 'opted_in_at', 'opted_out_at', 'source', 'customer_since', 'custom_attributes',
     'owner_user_id', 'last_message_at',
 ])]

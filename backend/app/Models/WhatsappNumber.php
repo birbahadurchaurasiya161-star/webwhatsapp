@@ -7,6 +7,7 @@ use App\Enums\WhatsappNumberStatus;
 use App\Models\Concerns\BelongsToTenant;
 use Database\Factories\WhatsappNumberFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,8 +20,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 #[Fillable([
     'tenant_id', 'whatsapp_account_id', 'phone_number_id', 'display_phone_number', 'verified_name',
-    'quality_rating', 'messaging_limit_tier', 'status', 'is_default',
+    'name_status', 'code_verification_status', 'quality_rating', 'quality_updated_at', 'messaging_limit_tier',
+    'throughput_level', 'platform_type', 'two_step_pin', 'registered_at', 'status', 'is_default', 'last_synced_at',
 ])]
+#[Hidden(['two_step_pin'])]
 class WhatsappNumber extends Model
 {
     /** @use HasFactory<WhatsappNumberFactory> */
@@ -32,6 +35,10 @@ class WhatsappNumber extends Model
             'quality_rating' => QualityRating::class,
             'status' => WhatsappNumberStatus::class,
             'is_default' => 'boolean',
+            'two_step_pin' => 'encrypted',
+            'registered_at' => 'datetime',
+            'quality_updated_at' => 'datetime',
+            'last_synced_at' => 'datetime',
         ];
     }
 
