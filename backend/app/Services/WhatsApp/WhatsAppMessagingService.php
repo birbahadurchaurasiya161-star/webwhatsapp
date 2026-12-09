@@ -72,7 +72,8 @@ class WhatsAppMessagingService
         };
     }
 
-    public function sendText(Conversation $conversation, User $by, string $text, ?Message $replyTo = null): Message
+    /** $by = null → system / automation (payload['automation'] में कौन) */
+    public function sendText(Conversation $conversation, ?User $by, string $text, ?Message $replyTo = null, array $meta = []): Message
     {
         $this->assertCanSend($conversation);
 
@@ -80,6 +81,7 @@ class WhatsAppMessagingService
             'type' => MessageType::Text,
             'body' => $text,
             'reply_to_message_id' => $replyTo?->id,
+            ...($meta ? ['payload' => $meta] : []),
         ]);
     }
 
@@ -113,7 +115,7 @@ class WhatsAppMessagingService
      *
      * @param  array{header_text?: string|null, body?: list<string>, buttons?: array<int|string, string>}  $values
      */
-    public function sendTemplate(Conversation $conversation, User $by, WhatsappTemplate $template, array $values, ?UploadedFile $headerFile = null): Message
+    public function sendTemplate(Conversation $conversation, ?User $by, WhatsappTemplate $template, array $values, ?UploadedFile $headerFile = null, array $meta = []): Message
     {
         $this->assertCanSend($conversation, template: true);
         if ($template->whatsapp_account_id !== $conversation->whatsappNumber->whatsapp_account_id) {
@@ -148,6 +150,7 @@ class WhatsAppMessagingService
                 'buttons' => $prepared['buttons'],
                 'components' => $prepared['components'],
                 'filename' => isset($media['media_path']) ? $this->safeFilename($headerFile->getClientOriginalName(), $headerFile->guessExtension() ?: 'bin') : null,
+                ...$meta,
             ],
         ]);
     }
@@ -157,7 +160,7 @@ class WhatsAppMessagingService
      *
      * @param  array{header_text?: string|null, body?: list<string>, buttons?: array<int|string, string>}  $values
      */
-    public function startWithTemplate(Contact $contact, WhatsappNumber $number, User $by, WhatsappTemplate $template, array $values, ?UploadedFile $headerFile = null): Message
+    public function startWithTemplate(Contact $contact, WhatsappNumber $number, ?User $by, WhatsappTemplate $template, array $values, ?UploadedFile $headerFile = null, array $meta = []): Message
     {
         if (! $contact->phone) {
             throw ValidationException::withMessages(['contact_id' => 'This contact has no phone number.']);
@@ -165,7 +168,7 @@ class WhatsAppMessagingService
         $conversation = Conversation::query()->where('contact_id', $contact->id)->where('whatsapp_number_id', $number->id)->latest('id')->first()
             ?? Conversation::create(['tenant_id' => $contact->tenant_id, 'contact_id' => $contact->id, 'whatsapp_number_id' => $number->id, 'status' => ConversationStatus::Open]);
 
-        return $this->sendTemplate($conversation, $by, $template, $values, $headerFile);
+        return $this->sendTemplate($conversation, $by, $template, $values, $headerFile, $meta);
     }
 
     /**
@@ -288,7 +291,7 @@ class WhatsAppMessagingService
     }
 
     /** @param  array<string, mixed>  $attributes */
-    private function queue(Conversation $conversation, User $by, array $attributes): Message
+    private function queue(Conversation $conversation, ?User $by, array $attributes): Message
     {
         $message = DB::transaction(function () use ($conversation, $by, $attributes) {
             $message = Message::create([
@@ -298,15 +301,16 @@ class WhatsAppMessagingService
                 'whatsapp_number_id' => $conversation->whatsapp_number_id,
                 'direction' => MessageDirection::Outbound,
                 'status' => MessageStatus::Queued,
-                'sent_by_user_id' => $by->getKey(),
+                'sent_by_user_id' => $by?->getKey(),
                 ...$attributes,
             ]);
 
             $conversation->forceFill([
                 'last_message_at' => now(),
                 'last_message_preview' => mb_strimwidth($message->body ?? '['.$message->type->value.']', 0, 250, '…'),
-                'first_response_at' => $conversation->first_response_at ?? now(),
-                'unread_count' => 0,
+                // Automation का भेजना team का जवाब नहीं — unread / first response वैसे ही
+                'first_response_at' => $by ? ($conversation->first_response_at ?? now()) : $conversation->first_response_at,
+                'unread_count' => $by ? 0 : $conversation->unread_count,
                 'status' => in_array($conversation->status, [ConversationStatus::Closed, ConversationStatus::Resolved], true) ? ConversationStatus::Open : $conversation->status,
             ])->save();
 

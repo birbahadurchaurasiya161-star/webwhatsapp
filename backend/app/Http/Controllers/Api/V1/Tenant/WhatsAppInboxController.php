@@ -5,8 +5,6 @@ namespace App\Http\Controllers\Api\V1\Tenant;
 use App\Enums\ConversationStatus;
 use App\Enums\MessageDirection;
 use App\Enums\MessageType;
-use App\Enums\TenantUserStatus;
-use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Agent;
 use App\Models\Contact;
@@ -14,7 +12,6 @@ use App\Models\Conversation;
 use App\Models\ConversationNote;
 use App\Models\Lead;
 use App\Models\Message;
-use App\Models\TenantUser;
 use App\Models\User;
 use App\Models\WhatsappNumber;
 use App\Models\WhatsappTemplate;
@@ -22,6 +19,7 @@ use App\Services\WhatsApp\WhatsAppMessagingService;
 use App\Support\Audit;
 use App\Support\Inbox\InboxBroadcaster;
 use App\Support\Inbox\InboxChannels;
+use App\Support\Inbox\InboxMembers;
 use App\Support\Tenancy\CurrentTenant;
 use App\Support\Tenancy\TenantPermissions;
 use Illuminate\Database\Eloquent\Builder;
@@ -412,7 +410,7 @@ class WhatsAppInboxController extends Controller
             'status' => $m->status?->value,
             'error_code' => $m->error_code,
             'error_message' => $m->error_message,
-            'sent_by' => $m->sender?->name,
+            'sent_by' => $m->sender?->name ?? (isset($m->payload['automation']['name']) ? 'Automation: '.$m->payload['automation']['name'] : null),
             'created_at' => ($m->direction === MessageDirection::Inbound ? $m->sent_at : $m->created_at)?->toIso8601String(),
             'sent_at' => $m->sent_at?->toIso8601String(),
             'delivered_at' => $m->delivered_at?->toIso8601String(),
@@ -455,25 +453,7 @@ class WhatsAppInboxController extends Controller
      */
     private function assignableMembers(): array
     {
-        $tenantId = app(CurrentTenant::class)->id();
-
-        return TenantUser::query()
-            ->where('tenant_id', $tenantId)
-            ->where('status', TenantUserStatus::Active)
-            ->with(['user:id,ulid,name,status', 'role.permissions:id,name'])
-            ->get()
-            ->filter(fn (TenantUser $m) => $m->user && $m->user->status === UserStatus::Active)
-            ->map(function (TenantUser $m) {
-                $perms = $m->role?->permissions->pluck('name') ?? collect();
-
-                return $perms->contains('inbox.view_all') || $perms->contains('inbox.view_assigned')
-                    ? ['id' => $m->user->ulid, 'name' => $m->user->name, 'scope' => $perms->contains('inbox.view_all') ? 'all' : 'assigned']
-                    : null;
-            })
-            ->filter()
-            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
-            ->values()
-            ->all();
+        return array_map(fn (array $m) => ['id' => $m['id'], 'name' => $m['name'], 'scope' => $m['scope']], InboxMembers::active());
     }
 
     /** Browser को किन private channels पर सुनना है (permission के हिसाब से) */

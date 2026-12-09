@@ -39,6 +39,7 @@ class RoleSeeder extends Seeder
                     'tasks.view', 'tasks.create', 'tasks.update', 'tasks.delete', 'tasks.assign',
                     'campaigns.view', 'campaigns.create', 'campaigns.send',
                     'templates.view', 'templates.manage',
+                    'automations.view', 'automations.manage',
                     'teams.view', 'teams.manage', 'reports.view',
                 ],
             ],

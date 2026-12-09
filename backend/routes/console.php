@@ -12,6 +12,9 @@ Artisan::command('inspire', function () {
 Schedule::command('leads:send-reminders')->everyMinute()->withoutOverlapping();
 Schedule::command('tasks:send-reminders')->everyMinute()->withoutOverlapping();
 
+// WhatsApp follow-up automations (unanswered / no customer reply) — docs/WHATSAPP_AUTOMATION.md
+Schedule::command('automations:follow-ups')->everyFiveMinutes()->withoutOverlapping();
+
 // Facebook Lead Ads: token health (रद्द / expire होने वाले tokens → "Reconnect" + email)
 Schedule::command('facebook:check-connections')->dailyAt('03:30')->withoutOverlapping();
 

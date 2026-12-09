@@ -10,6 +10,7 @@ use App\Enums\PricingCategory;
 use App\Enums\WhatsappAccountStatus;
 use App\Enums\WhatsappNumberStatus;
 use App\Jobs\DownloadWhatsAppMedia;
+use App\Jobs\RunAutomations;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
@@ -107,6 +108,8 @@ class WhatsAppWebhookProcessor
                 if ($message->media_id) {
                     DownloadWhatsAppMedia::dispatch($message->tenant_id, $message->id)->afterCommit();
                 }
+                // Automations (STOP / welcome / keyword / business hours) — commit के बाद queue में
+                RunAutomations::dispatch($message->tenant_id, 'message', $message->id)->afterCommit();
 
                 // Conversation: पुराना (देर से आया) message preview / window को पीछे न ले जाए
                 $at = $e->timestamp->toMutable();

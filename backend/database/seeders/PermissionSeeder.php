@@ -73,6 +73,10 @@ class PermissionSeeder extends Seeder
             'templates.view' => 'View WhatsApp message templates',
             'templates.manage' => 'Create, delete and sync WhatsApp message templates',
         ],
+        'automations' => [
+            'automations.view' => 'View WhatsApp automations and their logs',
+            'automations.manage' => 'Create, edit, enable and disable automations',
+        ],
         'campaigns' => [
             'campaigns.view' => 'View campaigns',
             'campaigns.create' => 'Create and edit campaigns',

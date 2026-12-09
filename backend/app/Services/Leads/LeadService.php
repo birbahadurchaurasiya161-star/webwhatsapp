@@ -5,6 +5,7 @@ namespace App\Services\Leads;
 use App\Enums\ContactActivityType;
 use App\Enums\LeadActivityType;
 use App\Enums\LeadStatus;
+use App\Jobs\RunAutomations;
 use App\Models\Contact;
 use App\Models\Lead;
 use App\Models\LeadActivity;
@@ -57,12 +58,15 @@ class LeadService
                 $this->log($lead, $by, LeadActivityType::FollowUpSet, 'Follow-up set for '.$this->when($lead->follow_up_at));
             }
 
+            // Lead automations (assignment / welcome template / reminder) — commit के बाद queue में
+            RunAutomations::dispatch($lead->tenant_id, 'lead', $lead->id)->afterCommit();
+
             return $lead;
         });
     }
 
     /** @param  array<string, mixed>  $data */
-    public function update(Lead $lead, array $data, User $by): Lead
+    public function update(Lead $lead, array $data, ?User $by): Lead
     {
         return DB::transaction(function () use ($lead, $data, $by): Lead {
             $lead->fill($data);

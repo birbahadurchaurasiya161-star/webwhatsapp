@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\SessionController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\PlatformController;
+use App\Http\Controllers\Api\V1\Tenant\AutomationController;
 use App\Http\Controllers\Api\V1\Tenant\ContactController;
 use App\Http\Controllers\Api\V1\Tenant\ConversationController;
 use App\Http\Controllers\Api\V1\Tenant\DashboardController as TenantDashboardController;
@@ -243,6 +244,17 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             });
 
             // Instagram DMs (inbox.* permissions)
+            // WhatsApp Automations (rule-based) — automations.view / automations.manage
+            Route::prefix('automations')->name('automations.')->group(function () {
+                Route::get('/', [AutomationController::class, 'index'])->name('index');
+                Route::get('/logs', [AutomationController::class, 'logs'])->name('logs');
+                Route::post('/', [AutomationController::class, 'store'])->middleware('throttle:30,1')->name('store');
+                Route::get('/{automation}', [AutomationController::class, 'show'])->name('show');
+                Route::put('/{automation}', [AutomationController::class, 'update'])->name('update');
+                Route::patch('/{automation}/status', [AutomationController::class, 'setStatus'])->name('status');
+                Route::delete('/{automation}', [AutomationController::class, 'destroy'])->name('destroy');
+            });
+
             // WhatsApp Inbox — messages भेजना / history / media (inbox.* permissions)
             Route::prefix('whatsapp')->name('whatsapp.')->group(function () {
                 Route::get('/conversations', [WhatsAppInboxController::class, 'index'])->name('conversations.index');
