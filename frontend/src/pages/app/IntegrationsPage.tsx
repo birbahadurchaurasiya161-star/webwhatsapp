@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { useLocation } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { InstagramCard } from '@/components/integrations/InstagramCard'
-import { AlertIcon, CheckIcon, DownloadIcon, FacebookIcon, RefreshIcon, SpinnerIcon } from '@/components/icons'
+import { AlertIcon, CheckIcon, DownloadIcon, FacebookIcon, RefreshIcon, SpinnerIcon, YouTubeIcon } from '@/components/icons'
 import { Card, ErrorBlock, LoadingBlock, Modal, Notice, PageHeader, StatusBadge } from '@/components/ui/panel'
 import { useApiData } from '@/hooks/useApiData'
 import { useWorkspaceMembers } from '@/hooks/useWorkspaceMembers'
@@ -88,6 +88,21 @@ export function IntegrationsPage() {
       ) : null}
 
       <InstagramCard onNotice={(tone, text) => setNotice({ tone, text })} />
+
+      <Card className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600">
+            <YouTubeIcon className="size-5" />
+          </span>
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">YouTube lead tracking</h2>
+            <p className="mt-0.5 text-sm text-slate-600">Channel analytics (read-only), tracking links for your videos and website forms that turn viewers into attributed leads.</p>
+          </div>
+        </div>
+        <Link to="/youtube" className={`${buttonClass('secondary')} shrink-0`}>
+          Open YouTube tracking
+        </Link>
+      </Card>
 
       <Modal title="Disconnect Facebook?" open={confirmDisconnect} onClose={() => setConfirmDisconnect(false)}>
         <p className="text-sm text-slate-600">

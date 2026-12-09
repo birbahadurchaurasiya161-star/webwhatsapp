@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\PublicTrackingController;
 use App\Http\Controllers\Api\V1\Admin\AdminAuthController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController as AdminAuditLogController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardController;
@@ -29,10 +30,14 @@ use App\Http\Controllers\Api\V1\Tenant\LeadSourceController;
 use App\Http\Controllers\Api\V1\Tenant\RoleController;
 use App\Http\Controllers\Api\V1\Tenant\TaskController;
 use App\Http\Controllers\Api\V1\Tenant\TeamController;
+use App\Http\Controllers\Api\V1\Tenant\TrackingLinkController;
+use App\Http\Controllers\Api\V1\Tenant\WebsiteFormController;
 use App\Http\Controllers\Api\V1\Tenant\WhatsappAccountController;
+use App\Http\Controllers\Api\V1\Tenant\YouTubeController;
 use App\Http\Controllers\Api\V1\Webhooks\InstagramWebhookController;
 use App\Http\Controllers\Api\V1\Webhooks\MetaWebhookController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
+use App\Http\Middleware\PublicCors;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -47,6 +52,15 @@ use Illuminate\Support\Facades\Route;
 |   verified     → email verified ज़रूरी (नहीं तो 403)
 |   tenant       → active workspace ज़रूरी + सारी queries सिर्फ़ उसी tenant तक (SetCurrentTenant)
 */
+
+/*
+| Public (customer की website / YouTube दर्शक) — /api/public/*; कोई login / cookie नहीं, PublicCors
+*/
+Route::prefix('public')->name('api.public.')->middleware(PublicCors::class)->group(function () {
+    Route::get('/t/{code}', [PublicTrackingController::class, 'redirect'])->middleware('throttle:tracking-click')->where('code', '[A-Za-z0-9]{4,16}')->name('track');
+    Route::match(['post', 'options'], '/forms/{key}', [PublicTrackingController::class, 'submit'])->middleware('throttle:public-form')->name('forms.submit');
+    Route::get('/forms/{key}/embed.js', [PublicTrackingController::class, 'embed'])->middleware('throttle:tracking-click')->name('forms.embed');
+});
 
 Route::prefix('v1')->name('api.v1.')->group(function () {
     // GET /api/v1  → API की जानकारी
@@ -185,6 +199,21 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::apiResource('whatsapp-accounts', WhatsappAccountController::class)->only(['index', 'show']);
             Route::apiResource('conversations', ConversationController::class)->only(['index', 'show']);
             // Facebook Lead Ads (integrations.manage) — show से पहले, ताकि "facebook" को {integration} न समझा जाए
+            // YouTube lead tracking
+            Route::prefix('youtube')->name('youtube.')->group(function () {
+                Route::get('/', [YouTubeController::class, 'index'])->name('index');
+                Route::post('/connect', [YouTubeController::class, 'connect'])->middleware('throttle:20,1')->name('connect');
+                Route::post('/callback', [YouTubeController::class, 'callback'])->middleware('throttle:20,1')->name('callback');
+                Route::get('/channels/{channel}/analytics', [YouTubeController::class, 'analytics'])->middleware('throttle:30,1')->name('analytics');
+                Route::get('/channels/{channel}/videos', [YouTubeController::class, 'videos'])->middleware('throttle:30,1')->name('videos');
+                Route::post('/channels/{channel}/sync', [YouTubeController::class, 'sync'])->middleware('throttle:10,1')->name('sync');
+                Route::delete('/channels/{channel}', [YouTubeController::class, 'destroy'])->name('destroy');
+            });
+            Route::get('/tracking-links/campaigns', [TrackingLinkController::class, 'campaigns'])->name('tracking-links.campaigns');
+            Route::apiResource('tracking-links', TrackingLinkController::class)->parameters(['tracking-links' => 'link']);
+            Route::post('/website-forms/{form}/rotate-key', [WebsiteFormController::class, 'rotateKey'])->name('website-forms.rotate-key');
+            Route::apiResource('website-forms', WebsiteFormController::class)->parameters(['website-forms' => 'form'])->except('show');
+
             // Instagram accounts (integrations.manage)
             Route::prefix('integrations/instagram')->name('integrations.instagram.')->group(function () {
                 Route::get('/', [InstagramController::class, 'index'])->name('index');

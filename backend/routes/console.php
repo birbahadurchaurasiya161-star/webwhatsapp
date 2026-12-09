@@ -17,3 +17,6 @@ Schedule::command('facebook:check-connections')->dailyAt('03:30')->withoutOverla
 
 // Instagram: 60-दिन token expire से पहले refresh + रद्द accounts → "Reconnect" + email
 Schedule::command('instagram:check-accounts')->dailyAt('04:00')->withoutOverlapping();
+
+// YouTube: channel आँकड़े refresh + Google access रद्द → "Reconnect" + email; 30 दिन पुराना data हटाओ
+Schedule::command('youtube:check-channels')->dailyAt('05:00')->withoutOverlapping();

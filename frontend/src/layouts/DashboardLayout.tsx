@@ -10,6 +10,7 @@ import {
   GridIcon,
   InboxIcon,
   InstagramIcon,
+  YouTubeIcon,
   LogoutIcon,
   MegaphoneIcon,
   MenuIcon,
@@ -43,6 +44,7 @@ const NAV_GROUPS: { title?: string; items: NavItem[] }[] = [
       { to: '/automation', label: 'Automation', icon: BotIcon },
       { to: '/templates', label: 'Templates', icon: TemplateIcon },
       { to: '/reports', label: 'Reports', icon: ChartIcon },
+      { to: '/youtube', label: 'YouTube Tracking', icon: YouTubeIcon },
     ],
   },
   {

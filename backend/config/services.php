@@ -77,4 +77,29 @@ return [
         'webhook_fields' => ['messages', 'messaging_postbacks', 'messaging_seen', 'message_reactions', 'messaging_referral'],
     ],
 
+    /*
+    | YouTube (Google OAuth + YouTube Data API v3 + YouTube Analytics API) — read-only
+    | Google Cloud Console → APIs & Services → Credentials → OAuth client (Web)। Secrets सिर्फ़ .env में।
+    */
+    'youtube' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'auth_url' => 'https://accounts.google.com/o/oauth2/v2/auth',
+        'token_url' => 'https://oauth2.googleapis.com/token',
+        'revoke_url' => 'https://oauth2.googleapis.com/revoke',
+        'data_url' => env('YOUTUBE_DATA_URL', 'https://www.googleapis.com/youtube/v3'),
+        'analytics_url' => env('YOUTUBE_ANALYTICS_URL', 'https://youtubeanalytics.googleapis.com/v2'),
+        'scopes' => [
+            'https://www.googleapis.com/auth/youtube.readonly',
+            'https://www.googleapis.com/auth/yt-analytics.readonly',
+        ],
+        // Google Cloud project का रोज़ का Data API quota (default 10,000) — पूरे platform में साझा
+        'daily_quota' => (int) env('YOUTUBE_DAILY_QUOTA', 10000),
+        // एक workspace अधिकतम कितने units/दिन (ताकि कोई एक पूरा quota न खा जाए)
+        'tenant_daily_quota' => (int) env('YOUTUBE_TENANT_DAILY_QUOTA', 300),
+        'cache_minutes' => (int) env('YOUTUBE_CACHE_MINUTES', 360),
+        // Short links का base (production में छोटा domain map कर सकते हैं)
+        'tracking_base_url' => env('TRACKING_LINK_BASE_URL') ?: rtrim((string) env('APP_URL', 'http://localhost'), '/').'/api/public/t',
+    ],
+
 ];

@@ -41,6 +41,8 @@ import { FacebookCallbackPage } from '@/pages/app/FacebookCallbackPage'
 import { IntegrationsPage } from '@/pages/app/IntegrationsPage'
 import { InstagramCallbackPage } from '@/pages/app/InstagramCallbackPage'
 import { InstagramInboxPage } from '@/pages/app/InstagramInboxPage'
+import { YouTubeCallbackPage } from '@/pages/app/YouTubeCallbackPage'
+import { YouTubePage } from '@/pages/app/YouTubePage'
 import { SettingsPage } from '@/pages/app/SettingsPage'
 import { TeamPage } from '@/pages/app/TeamPage'
 import { HomePage } from '@/pages/HomePage'
@@ -142,6 +144,8 @@ export const router = createBrowserRouter([
       { path: 'integrations/facebook/callback', element: <FacebookCallbackPage /> },
       { path: 'integrations/instagram/callback', element: <InstagramCallbackPage /> },
       { path: 'instagram', element: <InstagramInboxPage /> },
+      { path: 'integrations/youtube/callback', element: <YouTubeCallbackPage /> },
+      { path: 'youtube', element: <YouTubePage /> },
       { path: 'settings', element: <SettingsPage /> },
       ...COMING_SOON.map(({ path, ...props }) => ({ path, element: <ComingSoonPage {...props} /> })),
     ],

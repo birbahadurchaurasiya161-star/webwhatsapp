@@ -15,7 +15,8 @@ return [
     |
     */
 
-    'paths' => ['api/*', 'sanctum/csrf-cookie'],
+    // /api/public/* (website forms, tracking links) का CORS PublicCors middleware देता है
+    'paths' => ['api/v1/*', 'sanctum/csrf-cookie'],
 
     'allowed_methods' => ['*'],
 
