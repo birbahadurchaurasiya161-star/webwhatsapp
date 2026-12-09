@@ -11,11 +11,11 @@ use App\Models\Subscription;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantUser;
+use App\Services\Billing\SubscriptionService;
 use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -132,27 +132,9 @@ class TenantController extends Controller
             'status' => $current->status->value,
         ] : null;
 
-        $subscription = DB::transaction(function () use ($tenant, $plan, $cycle, $validated, $current) {
-            $attributes = [
-                'subscription_plan_id' => $plan->id,
-                'billing_cycle' => $cycle,
-                'status' => $validated['status'],
-                'amount' => $cycle === BillingCycle::Yearly ? $plan->price_yearly : $plan->price_monthly,
-                'currency' => $plan->currency,
-            ];
-
-            if ($current) {
-                $current->update($attributes);
-
-                return $current;
-            }
-
-            return Subscription::create($attributes + [
-                'tenant_id' => $tenant->id,
-                'current_period_start' => now(),
-                'current_period_end' => $cycle === BillingCycle::Yearly ? now()->addYear() : now()->addMonth(),
-            ]);
-        });
+        // नई history row (पुरानी canceled) — docs/BILLING.md
+        $subscription = app(SubscriptionService::class)
+            ->assignByAdmin($tenant, $plan, $cycle, SubscriptionStatus::from($validated['status']));
 
         Audit::record($request, 'admin.tenant.subscription_changed', $tenant, $tenant->id,
             $before,

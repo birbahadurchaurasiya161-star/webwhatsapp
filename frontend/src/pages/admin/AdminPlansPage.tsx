@@ -10,13 +10,14 @@ import { inputClass } from '@/lib/formStyles'
 import { adminService } from '@/services/adminService'
 import type { Plan, PlanPayload } from '@/types/admin'
 
+/** backend config/billing.php के feature labels जैसे */
 const FEATURE_LABELS: Record<string, string> = {
-  team_inbox: 'Team inbox',
-  campaigns: 'Campaigns',
-  chatbot: 'Chatbot',
-  api_access: 'API access',
-  custom_roles: 'Custom roles',
+  campaigns: 'WhatsApp campaigns',
+  automation: 'Automation',
   integrations: 'Integrations',
+  design_editor: 'Design editor & asset library',
+  reports_export: 'Report export',
+  custom_roles: 'Custom roles',
 }
 
 const LIMITS = [
@@ -24,6 +25,7 @@ const LIMITS = [
   ['max_contacts', 'Contacts'],
   ['max_whatsapp_numbers', 'WhatsApp numbers'],
   ['max_campaigns_per_month', 'Campaigns / month'],
+  ['max_leads', 'Leads'],
 ] as const
 
 const EMPTY: PlanPayload = {
@@ -38,6 +40,7 @@ const EMPTY: PlanPayload = {
   max_contacts: null,
   max_whatsapp_numbers: null,
   max_campaigns_per_month: null,
+  max_leads: null,
   features: {},
   is_active: true,
   sort_order: 0,
@@ -95,7 +98,7 @@ export function AdminPlansPage() {
                 {LIMITS.map(([key, label]) => (
                   <div key={key}>
                     <dt className="text-xs text-slate-500">{label}</dt>
-                    <dd className="font-medium text-slate-900">{limitLabel(plan[key])}</dd>
+                    <dd className="font-medium text-slate-900">{plan[key] === 0 ? 'Not included' : limitLabel(plan[key])}</dd>
                   </div>
                 ))}
               </dl>
@@ -247,14 +250,14 @@ function PlanForm({
         </div>
 
         <fieldset>
-          <legend className="text-sm font-medium text-slate-700">Limits (leave empty for unlimited)</legend>
-          <div className="mt-2 grid gap-4 sm:grid-cols-4">
+          <legend className="text-sm font-medium text-slate-700">Limits (leave empty for unlimited, 0 = not included)</legend>
+          <div className="mt-2 grid gap-4 sm:grid-cols-3">
             {LIMITS.map(([key, label]) => (
               <FormField key={key} id={key} label={label} error={errors[key]}>
                 <input
                   id={key}
                   type="number"
-                  min={1}
+                  min={0}
                   placeholder="Unlimited"
                   value={form[key] ?? ''}
                   onChange={(e) => set(key, e.target.value === '' ? null : Number(e.target.value))}

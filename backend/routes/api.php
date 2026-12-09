@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\PublicTrackingController;
 use App\Http\Controllers\Api\V1\Admin\AdminAuthController;
 use App\Http\Controllers\Api\V1\Admin\AssetLibraryController as AdminAssetLibraryController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController as AdminAuditLogController;
+use App\Http\Controllers\Api\V1\Admin\BillingOrderController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Api\V1\Admin\PlanController as AdminPlanController;
 use App\Http\Controllers\Api\V1\Admin\SettingController as AdminSettingController;
@@ -20,6 +21,7 @@ use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\PlatformController;
 use App\Http\Controllers\Api\V1\Tenant\AssetLibraryController;
 use App\Http\Controllers\Api\V1\Tenant\AutomationController;
+use App\Http\Controllers\Api\V1\Tenant\BillingController;
 use App\Http\Controllers\Api\V1\Tenant\CampaignController;
 use App\Http\Controllers\Api\V1\Tenant\ContactController;
 use App\Http\Controllers\Api\V1\Tenant\ContactListController;
@@ -178,11 +180,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::prefix('reports/marketing')->name('reports.marketing.')->group(function () {
                 Route::get('/', [MarketingReportController::class, 'show'])->middleware('throttle:60,1')->name('show');
                 Route::get('/campaign-leads', [MarketingReportController::class, 'campaignLeads'])->middleware('throttle:60,1')->name('campaign-leads');
-                Route::get('/export', [MarketingReportController::class, 'export'])->middleware('throttle:10,1')->name('export');
+                Route::get('/export', [MarketingReportController::class, 'export'])->middleware(['throttle:10,1', 'feature:reports_export,any'])->name('export');
             });
 
             // Free assets + templates library (Step 32) — assets.view / assets.upload / assets.manage
-            Route::prefix('assets')->name('assets.')->group(function () {
+            Route::prefix('assets')->name('assets.')->middleware('feature:design_editor')->group(function () {
                 Route::get('/library', [AssetLibraryController::class, 'library'])->name('library');
                 Route::get('/library/{asset}/file', [AssetLibraryController::class, 'libraryFile'])->name('library.file');
                 Route::get('/stock/search', [AssetLibraryController::class, 'stockSearch'])->middleware('throttle:30,1')->name('stock.search');
@@ -197,7 +199,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('/mine/{asset}/file', [AssetLibraryController::class, 'file'])->name('mine.file');
             });
             // Image Template Editor (Step 33) — editable designs (assets.view / assets.upload)
-            Route::prefix('designs')->name('designs.')->group(function () {
+            Route::prefix('designs')->name('designs.')->middleware('feature:design_editor')->group(function () {
                 Route::get('/', [DesignController::class, 'index'])->name('index');
                 Route::get('/fonts', [DesignController::class, 'fonts'])->name('fonts');
                 Route::post('/', [DesignController::class, 'store'])->middleware('throttle:30,1')->name('store');
@@ -233,6 +235,15 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             // Tasks & follow-ups (Step 17)
             Route::apiResource('tasks', TaskController::class);
 
+            // Billing — plan, usage, payment requests (docs/BILLING.md); permissions controller में
+            Route::prefix('billing')->name('billing.')->group(function () {
+                Route::get('/', [BillingController::class, 'show'])->name('show');
+                Route::post('/quote', [BillingController::class, 'quote'])->middleware('throttle:60,1')->name('quote');
+                Route::post('/change', [BillingController::class, 'change'])->middleware('throttle:10,1')->name('change');
+                Route::delete('/scheduled-change', [BillingController::class, 'cancelScheduled'])->name('scheduled.cancel');
+                Route::post('/orders/{order}/cancel', [BillingController::class, 'cancelOrder'])->name('orders.cancel');
+            });
+
             // Team Management — members, invites, custom roles (हर action पर permission + owner/self/escalation guard)
             Route::prefix('team')->name('team.')->group(function () {
                 Route::get('/', [TeamController::class, 'index'])->name('index');
@@ -242,8 +253,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::post('/invitations/{invitation}/resend', [TeamController::class, 'resend'])->middleware('throttle:30,1')->name('invitations.resend');
                 Route::delete('/invitations/{invitation}', [TeamController::class, 'cancel'])->name('invitations.destroy');
                 Route::get('/roles', [RoleController::class, 'index'])->name('roles.index');
-                Route::post('/roles', [RoleController::class, 'store'])->name('roles.store');
-                Route::put('/roles/{role}', [RoleController::class, 'update'])->whereNumber('role')->name('roles.update');
+                Route::post('/roles', [RoleController::class, 'store'])->middleware('feature:custom_roles')->name('roles.store');
+                Route::put('/roles/{role}', [RoleController::class, 'update'])->whereNumber('role')->middleware('feature:custom_roles')->name('roles.update');
                 Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->whereNumber('role')->name('roles.destroy');
             });
             // WhatsApp Cloud API connection (whatsapp.view / whatsapp.manage)
@@ -259,7 +270,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::apiResource('conversations', ConversationController::class)->only(['index', 'show']);
             // Facebook Lead Ads (integrations.manage) — show से पहले, ताकि "facebook" को {integration} न समझा जाए
             // YouTube lead tracking
-            Route::prefix('youtube')->name('youtube.')->group(function () {
+            Route::prefix('youtube')->name('youtube.')->middleware('feature:integrations')->group(function () {
                 Route::get('/', [YouTubeController::class, 'index'])->name('index');
                 Route::post('/connect', [YouTubeController::class, 'connect'])->middleware('throttle:20,1')->name('connect');
                 Route::post('/callback', [YouTubeController::class, 'callback'])->middleware('throttle:20,1')->name('callback');
@@ -274,7 +285,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::apiResource('website-forms', WebsiteFormController::class)->parameters(['website-forms' => 'form'])->except('show');
 
             // Instagram accounts (integrations.manage)
-            Route::prefix('integrations/instagram')->name('integrations.instagram.')->group(function () {
+            Route::prefix('integrations/instagram')->name('integrations.instagram.')->middleware('feature:integrations')->group(function () {
                 Route::get('/', [InstagramController::class, 'index'])->name('index');
                 Route::post('/connect', [InstagramController::class, 'connect'])->middleware('throttle:20,1')->name('connect');
                 Route::post('/callback', [InstagramController::class, 'callback'])->middleware('throttle:20,1')->name('callback');
@@ -286,7 +297,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
             // Instagram DMs (inbox.* permissions)
             // WhatsApp campaigns — campaigns.view / create / send
-            Route::prefix('campaigns')->name('campaigns.')->group(function () {
+            Route::prefix('campaigns')->name('campaigns.')->middleware('feature:campaigns')->group(function () {
                 Route::get('/', [CampaignController::class, 'index'])->name('index');
                 Route::get('/options', [CampaignController::class, 'options'])->name('options');
                 Route::post('/preview', [CampaignController::class, 'preview'])->middleware('throttle:30,1')->name('preview');
@@ -315,7 +326,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             });
 
             // WhatsApp Automations (rule-based) — automations.view / automations.manage
-            Route::prefix('automations')->name('automations.')->group(function () {
+            Route::prefix('automations')->name('automations.')->middleware('feature:automation')->group(function () {
                 Route::get('/', [AutomationController::class, 'index'])->name('index');
                 Route::get('/logs', [AutomationController::class, 'logs'])->name('logs');
                 Route::post('/', [AutomationController::class, 'store'])->middleware('throttle:30,1')->name('store');
@@ -346,14 +357,14 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('/messages/{message}/media', [WhatsAppInboxController::class, 'media'])->whereNumber('message')->name('messages.media');
             });
 
-            Route::prefix('instagram/conversations')->name('instagram.conversations.')->group(function () {
+            Route::prefix('instagram/conversations')->name('instagram.conversations.')->middleware('feature:integrations')->group(function () {
                 Route::get('/', [InstagramConversationController::class, 'index'])->name('index');
                 Route::get('/{conversation}', [InstagramConversationController::class, 'show'])->name('show');
                 Route::patch('/{conversation}', [InstagramConversationController::class, 'update'])->name('update');
                 Route::post('/{conversation}/messages', [InstagramConversationController::class, 'reply'])->middleware('throttle:60,1')->name('reply');
             });
 
-            Route::prefix('integrations/facebook')->name('integrations.facebook.')->group(function () {
+            Route::prefix('integrations/facebook')->name('integrations.facebook.')->middleware('feature:integrations')->group(function () {
                 Route::get('/', [FacebookLeadAdsController::class, 'show'])->name('show');
                 Route::delete('/', [FacebookLeadAdsController::class, 'disconnect'])->name('disconnect');
                 Route::post('/connect', [FacebookLeadAdsController::class, 'connect'])->middleware('throttle:20,1')->name('connect');
@@ -389,6 +400,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::get('/tenants/{tenant}', [AdminTenantController::class, 'show'])->name('tenants.show');
             Route::patch('/tenants/{tenant}/status', [AdminTenantController::class, 'updateStatus'])->name('tenants.status');
             Route::patch('/tenants/{tenant}/subscription', [AdminTenantController::class, 'updateSubscription'])->name('tenants.subscription');
+            Route::post('/tenants/{tenant}/extend-trial', [BillingOrderController::class, 'extendTrial'])->name('tenants.extend-trial');
+
+            // Payment requests — असली payment मिलने पर confirm (docs/BILLING.md)
+            Route::get('/billing/orders', [BillingOrderController::class, 'index'])->name('billing.orders.index');
+            Route::post('/billing/orders/{order}/mark-paid', [BillingOrderController::class, 'markPaid'])->middleware('throttle:30,1')->name('billing.orders.paid');
+            Route::post('/billing/orders/{order}/cancel', [BillingOrderController::class, 'cancel'])->name('billing.orders.cancel');
 
             Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
             Route::patch('/users/{user}/status', [AdminUserController::class, 'updateStatus'])->name('users.status');

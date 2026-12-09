@@ -23,7 +23,11 @@ use Illuminate\Validation\Rule;
  */
 class PlanController extends Controller
 {
-    public const FEATURES = ['team_inbox', 'campaigns', 'chatbot', 'api_access', 'custom_roles', 'integrations'];
+    /** @return list<string> feature keys — config/billing.php (docs/BILLING.md) */
+    public static function features(): array
+    {
+        return array_keys(config('billing.features'));
+    }
 
     public function index(): JsonResponse
     {
@@ -39,7 +43,8 @@ class PlanController extends Controller
 
         return response()->json([
             'data' => $plans->map(fn (SubscriptionPlan $p) => $this->present($p)),
-            'features' => self::FEATURES,
+            'features' => self::features(),
+            'feature_labels' => collect(config('billing.features'))->map(fn (array $f) => ['label' => $f[0], 'description' => $f[1]]),
         ]);
     }
 
@@ -77,7 +82,8 @@ class PlanController extends Controller
     /** @return array<string, mixed> */
     private function validated(Request $request, ?SubscriptionPlan $plan = null): array
     {
-        $limit = ['nullable', 'integer', 'min:1', 'max:100000000'];
+        // NULL = unlimited, 0 = शामिल नहीं (जैसे Free में campaigns)
+        $limit = ['nullable', 'integer', 'min:0', 'max:100000000'];
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:50'],
@@ -91,6 +97,7 @@ class PlanController extends Controller
             'max_contacts' => $limit,
             'max_whatsapp_numbers' => $limit,
             'max_campaigns_per_month' => $limit,
+            'max_leads' => $limit,
             'features' => ['present', 'array'],
             'features.*' => ['boolean'],
             'is_active' => ['required', 'boolean'],
@@ -100,7 +107,7 @@ class PlanController extends Controller
         ]);
 
         // सिर्फ़ जाने-पहचाने features (बाकी keys छोड़ दो)
-        $data['features'] = collect(self::FEATURES)
+        $data['features'] = collect(self::features())
             ->mapWithKeys(fn (string $f) => [$f => (bool) ($data['features'][$f] ?? false)])
             ->all();
         $data['currency'] = strtoupper($data['currency']);
@@ -124,6 +131,7 @@ class PlanController extends Controller
             'max_contacts' => $plan->max_contacts,
             'max_whatsapp_numbers' => $plan->max_whatsapp_numbers,
             'max_campaigns_per_month' => $plan->max_campaigns_per_month,
+            'max_leads' => $plan->max_leads,
             'features' => $plan->features ?? [],
             'is_active' => $plan->is_active,
             'sort_order' => $plan->sort_order,

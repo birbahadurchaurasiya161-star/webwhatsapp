@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\CampaignStatus;
 use App\Models\Campaign;
 use App\Models\Tenant;
+use App\Services\Billing\Entitlements;
 use App\Services\Campaigns\CampaignSender;
 use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Console\Command;
@@ -33,11 +34,13 @@ class RunCampaigns extends Command
             if (! $tenant) {
                 continue;
             }
-            $current->runAs($tenant, function () use ($campaigns, $sender, &$queued) {
+            // Plan में campaigns नहीं → scheduled campaign शुरू नहीं होगा (running वाले पूरे होते हैं — आधा भेजा नहीं छोड़ते)
+            $allowed = app(Entitlements::class)->hasFeature($tenant, 'campaigns');
+            $current->runAs($tenant, function () use ($campaigns, $sender, &$queued, $allowed) {
                 foreach ($campaigns as $row) {
                     try {
                         $campaign = Campaign::query()->find($row->id);
-                        if ($campaign?->status === CampaignStatus::Scheduled) {
+                        if ($campaign?->status === CampaignStatus::Scheduled && $allowed) {
                             $sender->launch($campaign);
                             $campaign->refresh();
                         }

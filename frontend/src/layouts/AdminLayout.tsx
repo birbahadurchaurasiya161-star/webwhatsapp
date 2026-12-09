@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router'
 import {
   BuildingIcon,
   CardIcon,
+  CheckIcon,
   CloseIcon,
   GridIcon,
   ListIcon,
@@ -21,6 +22,7 @@ const NAV = [
   { to: '/admin/businesses', label: 'Businesses', icon: BuildingIcon },
   { to: '/admin/users', label: 'Users', icon: UsersIcon },
   { to: '/admin/plans', label: 'Plans', icon: CardIcon },
+  { to: '/admin/payments', label: 'Payments', icon: CheckIcon },
   { to: '/admin/library', label: 'Asset library', icon: SparkIcon },
   { to: '/admin/audit-logs', label: 'Audit logs', icon: ListIcon },
   { to: '/admin/settings', label: 'Settings', icon: SettingsIcon },

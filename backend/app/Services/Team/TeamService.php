@@ -13,6 +13,7 @@ use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Models\User;
 use App\Notifications\TeamInvitationNotification;
+use App\Services\Billing\Entitlements;
 use App\Support\Tenancy\TenantPermissions;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -241,18 +242,7 @@ class TeamService
     /** Plan की max_users सीमा: active members + pending invites */
     public function assertSeatAvailable(Tenant $tenant): void
     {
-        $limit = $tenant->latestSubscription?->plan?->max_users;
-        if ($limit === null) {
-            return;
-        }
-
-        $used = TenantUser::query()->where('tenant_id', $tenant->getKey())->where('status', TenantUserStatus::Active)->count()
-            + TeamInvitation::query()->pending()->where('expires_at', '>', now())->count();
-
-        if ($used >= $limit) {
-            throw ValidationException::withMessages([
-                'email' => "Your plan allows {$limit} team members. Upgrade your plan to add more.",
-            ]);
-        }
+        // Effective plan (trial / expiry समझकर) — docs/BILLING.md
+        app(Entitlements::class)->assertCanAdd($tenant, 'max_users', 1, 'email');
     }
 }

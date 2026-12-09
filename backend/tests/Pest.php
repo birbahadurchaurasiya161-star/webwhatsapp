@@ -1,7 +1,11 @@
 <?php
 
+use App\Enums\BillingCycle;
+use App\Enums\SubscriptionStatus;
 use App\Enums\TenantUserStatus;
 use App\Models\Role;
+use App\Models\Subscription;
+use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -69,7 +73,12 @@ function createTenantMember(
     string $password = 'Secret@123',
 ): array {
     $user = User::factory()->create(['email' => $email, 'password' => $password]);
-    $tenant ??= Tenant::factory()->create(['name' => $business]);
+    if (! $tenant) {
+        $tenant = Tenant::factory()->create(['name' => $business]);
+        // असली app में हर workspace की subscription होती है (registration)। Tests: सब features, कोई limit नहीं —
+        // billing / limit वाले tests subscribeTenant() से अपना plan देते हैं।
+        subscribeTenant($tenant, testPlan());
+    }
 
     $tenant->memberships()->create([
         'user_id' => $user->id,
@@ -81,6 +90,34 @@ function createTenantMember(
     $user->forceFill(['current_tenant_id' => $tenant->id])->save();
 
     return [$user->fresh(), $tenant];
+}
+
+/** Tests का plan: हर feature, कोई limit नहीं (inactive — billing page पर नहीं दिखता) */
+function testPlan(): SubscriptionPlan
+{
+    return SubscriptionPlan::query()->firstOrCreate(['slug' => 'test-unlimited'], [
+        'name' => 'Test Unlimited', 'price_monthly' => 1, 'price_yearly' => 10, 'currency' => 'INR', 'trial_days' => 0,
+        'is_active' => false, 'sort_order' => 99,
+        'features' => array_map(fn () => true, config('billing.features')),
+    ]);
+}
+
+/** Workspace को plan दो (latest subscription = current) */
+function subscribeTenant(Tenant $tenant, SubscriptionPlan|string $plan, array $attributes = []): Subscription
+{
+    $plan = is_string($plan) ? SubscriptionPlan::query()->where('slug', $plan)->firstOrFail() : $plan;
+
+    return Subscription::withoutTenantScope()->create([
+        'tenant_id' => $tenant->id,
+        'subscription_plan_id' => $plan->id,
+        'status' => SubscriptionStatus::Active,
+        'billing_cycle' => BillingCycle::Monthly,
+        'amount' => $plan->price_monthly,
+        'currency' => $plan->currency,
+        'current_period_start' => now(),
+        'current_period_end' => $plan->isFree() ? null : now()->addMonth(),
+        ...$attributes,
+    ]);
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useState, type ComponentType, type SVGProps } from 'react'
-import { NavLink, Outlet, useMatch, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, useMatch, useNavigate } from 'react-router'
 import {
   BotIcon,
   CardIcon,
@@ -121,10 +121,11 @@ export function DashboardLayout() {
       </div>
 
       {tenant?.status === 'trialing' && tenant.trial_ends_at && (
-        <div className="m-3 rounded-lg bg-brand-50 p-3 text-xs text-brand-800">
+        <Link to="/billing" className="m-3 block rounded-lg bg-brand-50 p-3 text-xs text-brand-800 hover:bg-brand-100">
           <p className="font-semibold">Free trial</p>
           <p className="mt-0.5">Ends on {new Date(tenant.trial_ends_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
-        </div>
+          <p className="mt-1 font-medium underline">See plans</p>
+        </Link>
       )}
     </nav>
   )

@@ -14,6 +14,7 @@ use App\Models\LeadSource;
 use App\Models\User;
 use App\Models\WhatsappNumber;
 use App\Models\WhatsappTemplate;
+use App\Services\Billing\Entitlements;
 use App\Services\Campaigns\CampaignAudience;
 use App\Services\Campaigns\CampaignSender;
 use App\Services\Campaigns\CampaignTracker;
@@ -123,6 +124,7 @@ class CampaignController extends Controller
     {
         $this->require($request->user(), 'campaigns.create');
         $data = $this->validated($request);
+        app(Entitlements::class)->assertCanAdd(app(CurrentTenant::class)->get(), 'max_campaigns_per_month', 1, 'name');
 
         $campaign = Campaign::create([...$data, 'tenant_id' => app(CurrentTenant::class)->id(), 'status' => S::Draft,
             'created_by' => $request->user()->getKey(), 'updated_by' => $request->user()->getKey()]);

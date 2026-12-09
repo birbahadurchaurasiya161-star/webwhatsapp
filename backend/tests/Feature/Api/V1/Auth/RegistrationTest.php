@@ -9,6 +9,7 @@ use App\Models\AuditLog;
 use App\Models\LeadSource;
 use App\Models\Role;
 use App\Models\Subscription;
+use App\Models\SubscriptionPlan;
 use App\Models\Team;
 use App\Models\Tenant;
 use App\Models\User;
@@ -78,7 +79,7 @@ it('registers a business with tenant, owner and default workspace', function () 
 
     $subscription = Subscription::withoutTenantScope()->where('tenant_id', $tenant->id)->firstOrFail();
     expect($subscription->status)->toBe(SubscriptionStatus::Trialing)
-        ->and($subscription->plan->slug)->toBe('growth');
+        ->and($subscription->plan->slug)->toBe('pro');
 
     $team = Team::withoutTenantScope()->where('tenant_id', $tenant->id)->firstOrFail();
     $agent = Agent::withoutTenantScope()->where('tenant_id', $tenant->id)->firstOrFail();
@@ -147,7 +148,9 @@ it('gives every tenant a unique slug', function () {
 });
 
 it('rolls back everything when a step fails', function () {
+    // Default plan भी नहीं और Free fallback भी नहीं → बीच में fail
     config(['saas.default_plan' => 'does-not-exist']);
+    SubscriptionPlan::query()->where('slug', 'free')->delete();
 
     expect(fn () => app(RegisterBusiness::class)->handle(registrationPayload()))
         ->toThrow(ModelNotFoundException::class);

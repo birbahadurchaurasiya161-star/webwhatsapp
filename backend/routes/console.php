@@ -30,5 +30,8 @@ Schedule::command('youtube:check-channels')->dailyAt('05:00')->withoutOverlappin
 // WhatsApp: token / permissions / account review / number quality — रोज़; खराब token → "Needs reconnect" + email; 30 दिन पुराने API logs हटाओ
 Schedule::command('whatsapp:check-accounts')->dailyAt('02:30')->withoutOverlapping();
 
+// Subscriptions: trial ख़त्म → Free, period ख़त्म → renewal request / scheduled downgrade, grace ख़त्म → Free — docs/BILLING.md
+Schedule::command('billing:process')->hourly()->withoutOverlapping();
+
 // WhatsApp webhooks: failed / अटके events दोबारा queue में + 30 दिन पुराने processed events हटाओ
 Schedule::command('whatsapp:retry-webhooks')->everyFifteenMinutes()->withoutOverlapping();

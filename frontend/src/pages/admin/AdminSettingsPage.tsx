@@ -75,7 +75,11 @@ function SettingsForm({
     setNotice(null)
     onEdit()
     try {
-      const res = await adminService.saveSettings({ ...form, support_email: form.support_email || null })
+      const res = await adminService.saveSettings({
+        ...form,
+        support_email: form.support_email || null,
+        billing_instructions: form.billing_instructions?.trim() || null,
+      })
       onSaved(res)
     } catch (err) {
       const fields = getValidationErrors(err)
@@ -114,7 +118,7 @@ function SettingsForm({
             />
           </FormField>
 
-          <FormField id="default_plan" label="Default plan for new businesses" error={errors.default_plan} hint="New sign-ups start a free trial on this plan.">
+          <FormField id="default_plan" label="Default plan for new businesses" error={errors.default_plan} hint="New sign-ups start a free trial on this plan (no trial if it is the Free plan).">
             <select
               id="default_plan"
               value={form.default_plan}
@@ -127,6 +131,22 @@ function SettingsForm({
                 </option>
               ))}
             </select>
+          </FormField>
+
+          <FormField
+            id="billing_instructions"
+            label="Payment instructions"
+            error={errors.billing_instructions}
+            hint="Shown to businesses with every payment request (for example bank account or UPI ID). Plans activate only after you confirm the payment on the Payments page."
+          >
+            <textarea
+              id="billing_instructions"
+              rows={4}
+              maxLength={2000}
+              value={form.billing_instructions ?? ''}
+              onChange={(e) => setForm({ ...form, billing_instructions: e.target.value })}
+              className={inputClass(Boolean(errors.billing_instructions))}
+            />
           </FormField>
 
           <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-4">

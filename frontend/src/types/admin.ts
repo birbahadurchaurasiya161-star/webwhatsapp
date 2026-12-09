@@ -106,6 +106,7 @@ export interface Plan {
   max_contacts: number | null
   max_whatsapp_numbers: number | null
   max_campaigns_per_month: number | null
+  max_leads: number | null
   features: Record<string, boolean>
   is_active: boolean
   sort_order: number
@@ -119,6 +120,8 @@ export interface SystemSettings {
   support_email: string | null
   registration_enabled: boolean
   default_plan: string
+  /** Billing page पर payment request के साथ (bank / UPI details) */
+  billing_instructions: string | null
 }
 
 export interface SettingsResponse {

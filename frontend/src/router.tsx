@@ -8,6 +8,7 @@ import { AdminAssetLibraryPage } from '@/pages/admin/AdminAssetLibraryPage'
 import { AdminAuditLogsPage } from '@/pages/admin/AdminAuditLogsPage'
 import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { AdminLoginPage } from '@/pages/admin/AdminLoginPage'
+import { AdminPaymentsPage } from '@/pages/admin/AdminPaymentsPage'
 import { AdminPlansPage } from '@/pages/admin/AdminPlansPage'
 import { AdminSettingsPage } from '@/pages/admin/AdminSettingsPage'
 import { AdminTenantDetailPage } from '@/pages/admin/AdminTenantDetailPage'
@@ -25,6 +26,7 @@ import {
   CardIcon,
 } from '@/components/icons'
 import { DashboardLayout } from '@/layouts/DashboardLayout'
+import { BillingPage } from '@/pages/app/BillingPage'
 import { ComingSoonPage } from '@/pages/app/ComingSoonPage'
 import { ContactDetailPage } from '@/pages/app/ContactDetailPage'
 import { ContactsPage } from '@/pages/app/ContactsPage'
@@ -62,9 +64,7 @@ import { StatusPage } from '@/pages/StatusPage'
  *   ProtectedRoute → login + verified email ज़रूरी (नहीं तो /login)
  */
 /** Sidebar modules जो अगले steps में बनेंगे (अभी साफ़ "coming soon", कोई नकली data नहीं) */
-const COMING_SOON = [
-  { path: 'billing', title: 'Billing', icon: CardIcon, description: 'See your plan, usage and invoices, and upgrade when you are ready.' },
-]
+const COMING_SOON: { path: string; title: string; icon: typeof CardIcon; description: string }[] = []
 
 export const router = createBrowserRouter([
   {
@@ -92,6 +92,7 @@ export const router = createBrowserRouter([
           { path: 'businesses/:id', element: <AdminTenantDetailPage /> },
           { path: 'users', element: <AdminUsersPage /> },
           { path: 'plans', element: <AdminPlansPage /> },
+          { path: 'payments', element: <AdminPaymentsPage /> },
           { path: 'audit-logs', element: <AdminAuditLogsPage /> },
           { path: 'library', element: <AdminAssetLibraryPage /> },
           { path: 'settings', element: <AdminSettingsPage /> },
@@ -162,6 +163,7 @@ export const router = createBrowserRouter([
       { path: 'integrations/youtube/callback', element: <YouTubeCallbackPage /> },
       { path: 'youtube', element: <YouTubePage /> },
       { path: 'settings', element: <SettingsPage /> },
+      { path: 'billing', element: <BillingPage /> },
       ...COMING_SOON.map(({ path, ...props }) => ({ path, element: <ComingSoonPage {...props} /> })),
     ],
   },

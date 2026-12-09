@@ -28,6 +28,8 @@ class SystemSettings
             'support_email' => null,
             'registration_enabled' => true,
             'default_plan' => config('saas.default_plan'),
+            // Billing page पर payment request के साथ दिखता है (bank / UPI details) — gateway आने तक
+            'billing_instructions' => null,
         ];
     }
 

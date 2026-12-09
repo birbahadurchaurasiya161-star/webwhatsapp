@@ -12,6 +12,7 @@ use App\Models\Contact;
 use App\Models\Lead;
 use App\Models\User;
 use App\Rules\ActiveTenantMember;
+use App\Services\Billing\Entitlements;
 use App\Services\Leads\LeadExporter;
 use App\Services\Leads\LeadService;
 use App\Support\Tenancy\CurrentTenant;
@@ -74,6 +75,8 @@ class LeadController extends Controller
             $data['assigned_user_id'] = $request->user()->getKey();
         }
 
+        // Plan की lead limit — सिर्फ़ manual; Lead Ads / forms / WhatsApp से आए leads कभी नहीं रुकते (docs/BILLING.md)
+        app(Entitlements::class)->assertCanAdd(app(CurrentTenant::class)->get(), 'max_leads', 1, 'name');
         $lead = $this->leads->create($data, $request->user());
 
         return (new LeadResource($lead->refresh()->load(self::RELATIONS)))->response()->setStatusCode(201);

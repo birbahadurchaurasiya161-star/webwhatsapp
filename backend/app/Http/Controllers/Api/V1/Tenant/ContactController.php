@@ -10,6 +10,7 @@ use App\Http\Resources\Tenant\ContactActivityResource;
 use App\Http\Resources\Tenant\ContactResource;
 use App\Models\Contact;
 use App\Models\User;
+use App\Services\Billing\Entitlements;
 use App\Services\Contacts\ContactExporter;
 use App\Services\Contacts\ContactImporter;
 use App\Services\Contacts\ContactService;
@@ -49,6 +50,8 @@ class ContactController extends Controller
     public function store(ContactRequest $request): JsonResponse
     {
         Gate::authorize('create', Contact::class);
+        // Plan की contact limit (docs/BILLING.md) — अपने-आप आए contacts (WhatsApp / leads) पर नहीं, सिर्फ़ manual
+        app(Entitlements::class)->assertCanAdd(app(CurrentTenant::class)->get(), 'max_contacts', 1, 'name');
 
         $data = $this->attributes($request, null);
 

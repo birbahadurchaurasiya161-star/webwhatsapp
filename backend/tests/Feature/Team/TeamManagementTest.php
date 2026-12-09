@@ -363,7 +363,7 @@ it('assigns contacts to team members only with contacts.assign', function () {
 
 it('enforces the plan seat limit on invites', function () {
     $this->seed(SubscriptionPlanSeeder::class);
-    $plan = SubscriptionPlan::where('slug', 'starter')->firstOrFail();   // max_users = 3
+    $plan = SubscriptionPlan::where('slug', 'basic')->firstOrFail();   // max_users = 3
     Subscription::create([
         'tenant_id' => $this->shop->id, 'subscription_plan_id' => $plan->id, 'status' => SubscriptionStatus::Active,
         'billing_cycle' => BillingCycle::Monthly, 'amount' => $plan->price_monthly, 'currency' => 'INR',

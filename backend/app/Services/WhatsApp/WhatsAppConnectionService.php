@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\WhatsappAccount;
 use App\Models\WhatsappNumber;
 use App\Notifications\WhatsAppReconnectRequired;
+use App\Services\Billing\Entitlements;
 use App\Services\WhatsApp\Data\NumberSnapshot;
 use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Support\Facades\DB;
@@ -49,6 +50,13 @@ class WhatsAppConnectionService
         }
 
         $connected = $this->guard(fn () => $this->logger->during('connect', $existing?->id, fn () => $provider->connectWithToken($accessToken, $wabaId, array_filter([$phoneNumberId]))));
+
+        // Plan की WhatsApp number limit — सिर्फ़ वे numbers गिनें जो इस workspace में अभी चालू नहीं हैं (docs/BILLING.md)
+        $alreadyCounted = WhatsappNumber::query()->where('status', '!=', WhatsappNumberStatus::Disconnected->value)->pluck('phone_number_id')->all();
+        $adding = count(array_filter($connected->numbers, fn ($snap) => ! in_array($snap->phoneNumberId, $alreadyCounted, true)));
+        if ($adding > 0) {
+            app(Entitlements::class)->assertCanAdd($tenant, 'max_whatsapp_numbers', $adding, 'whatsapp');
+        }
 
         $account = DB::transaction(function () use ($connected, $existing, $tenant, $user, $provider) {
             $account = $existing ?? new WhatsappAccount;

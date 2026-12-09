@@ -31,6 +31,7 @@ class SettingController extends Controller
             'support_email' => ['nullable', 'email', 'max:191'],
             'registration_enabled' => ['required', 'boolean'],
             'default_plan' => ['required', 'string', Rule::exists('subscription_plans', 'slug')->where('is_active', true)],
+            'billing_instructions' => ['nullable', 'string', 'max:2000'],
         ], [
             'default_plan.exists' => 'The default plan must be an active plan.',
         ]);

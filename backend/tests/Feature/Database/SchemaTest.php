@@ -57,7 +57,7 @@ it('seeds permissions, system roles and plans (no demo data outside local)', fun
         ->and(DB::table('roles')->whereNull('tenant_id')->pluck('slug')->all())
         ->toEqualCanonicalizing(['owner', 'admin', 'manager', 'agent'])
         ->and(DB::table('subscription_plans')->pluck('slug')->all())
-        ->toEqualCanonicalizing(['starter', 'growth', 'pro'])
+        ->toEqualCanonicalizing(['free', 'basic', 'pro', 'enterprise'])
         ->and(DB::table('tenants')->count())->toBe(0);   // DemoDataSeeder सिर्फ़ local में
 });
 
@@ -67,5 +67,5 @@ it('can run the seeders twice without creating duplicates', function () {
 
     expect(DB::table('permissions')->count())->toBe(52)
         ->and(DB::table('roles')->count())->toBe(4)
-        ->and(DB::table('subscription_plans')->count())->toBe(3);
+        ->and(DB::table('subscription_plans')->count())->toBe(4);
 });

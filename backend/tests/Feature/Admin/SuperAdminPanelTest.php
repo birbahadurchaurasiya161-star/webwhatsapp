@@ -55,7 +55,11 @@ beforeEach(function () {
     [$this->priya, $this->shopB] = createTenantMember('priya@b.test', 'Priya Store');
     $this->shopB->forceFill(['status' => TenantStatus::Trialing])->save();
 
-    subscribe($this->shopA, 'growth', SubscriptionStatus::Active);                         // 2499/month
+    // Platform statistics exact रहें — createTenantMember वाला test plan यहाँ नहीं चाहिए
+    Subscription::withoutTenantScope()->delete();
+    SubscriptionPlan::where('slug', 'test-unlimited')->delete();
+
+    subscribe($this->shopA, 'basic', SubscriptionStatus::Active);                          // 999/month
     subscribe($this->shopB, 'pro', SubscriptionStatus::Trialing);
 
     Contact::factory()->count(2)->create(['tenant_id' => $this->shopA->id]);
@@ -143,7 +147,7 @@ it('returns real platform-wide statistics', function () {
         ->and($data['users']['total'])->toBe(2)                 // super admin गिना नहीं जाता
         ->and($data['subscriptions']['active'])->toBe(1)
         ->and($data['subscriptions']['trialing'])->toBe(1)
-        ->and((float) $data['subscriptions']['mrr'])->toBe(2499.0)
+        ->and((float) $data['subscriptions']['mrr'])->toBe(999.0)
         ->and($data['leads']['total'])->toBe(4)                 // दोनों businesses के (हर lead के साथ उसका contact भी बनता है)
         ->and($data['whatsapp_accounts']['total'])->toBe(1)
         ->and($data['signups_trend'])->toHaveCount(30)
@@ -156,7 +160,7 @@ it('counts yearly subscriptions as one twelfth in MRR', function () {
     Subscription::withoutTenantScope()->where('tenant_id', $this->shopB->id)->update(['status' => 'active', 'billing_cycle' => 'yearly', 'amount' => 12000]);
 
     expect((float) $this->actingAs($this->admin, 'web')->getJson('/api/v1/admin/dashboard')->json('data.subscriptions.mrr'))
-        ->toBe(3499.0);
+        ->toBe(1999.0);
 });
 
 /*
@@ -171,12 +175,12 @@ it('lists, searches and filters businesses with usage counts', function () {
 
     $a = collect($all->json('data'))->firstWhere('name', 'Ravi Shop');
     expect($a['owner']['email'])->toBe('ravi@a.test')
-        ->and($a['subscription']['plan_slug'])->toBe('growth')
+        ->and($a['subscription']['plan_slug'])->toBe('basic')
         ->and($a['counts'])->toMatchArray(['users' => 1, 'contacts' => 2, 'leads' => 3, 'whatsapp_accounts' => 1]);
 
     expect($this->getJson('/api/v1/admin/tenants?search=priya@b')->json('data.*.name'))->toBe(['Priya Store'])
         ->and($this->getJson('/api/v1/admin/tenants?status=trialing')->json('data.*.name'))->toBe(['Priya Store'])
-        ->and($this->getJson('/api/v1/admin/tenants?plan=growth')->json('data.*.name'))->toBe(['Ravi Shop']);
+        ->and($this->getJson('/api/v1/admin/tenants?plan=basic')->json('data.*.name'))->toBe(['Ravi Shop']);
 
     $this->getJson('/api/v1/admin/tenants?status=hacked')->assertUnprocessable();
 });
@@ -232,10 +236,10 @@ it('changes a business plan with the plan price at the time', function () {
         ])
         ->assertOk()
         ->assertJsonPath('data.subscription.plan_slug', 'pro')
-        ->assertJsonPath('data.subscription.amount', 49990);
+        ->assertJsonPath('data.subscription.amount', 29990);
 
     $log = AuditLog::withoutTenantScope()->where('event', 'admin.tenant.subscription_changed')->firstOrFail();
-    expect($log->old_values)->toEqual(['plan' => 'growth', 'billing_cycle' => 'monthly', 'status' => 'active'])
+    expect($log->old_values)->toEqual(['plan' => 'basic', 'billing_cycle' => 'monthly', 'status' => 'active'])
         ->and($log->new_values['plan'])->toBe('pro');
 });
 
@@ -280,23 +284,25 @@ it('cannot change a super admin from the users screen', function () {
 it('lists plans with subscriber counts', function () {
     $plans = collect($this->actingAs($this->admin, 'web')->getJson('/api/v1/admin/plans')->assertOk()->json('data'));
 
-    expect($plans->pluck('slug')->all())->toBe(['starter', 'growth', 'pro'])
-        ->and($plans->firstWhere('slug', 'growth')['active_subscriptions'])->toBe(1);
+    expect($plans->pluck('slug')->all())->toBe(['free', 'basic', 'pro', 'enterprise'])
+        ->and($plans->firstWhere('slug', 'basic')['active_subscriptions'])->toBe(1);
 });
 
 it('creates and updates a plan with validation', function () {
     $this->actingAs($this->admin, 'web');
     $payload = [
-        'name' => 'Enterprise', 'slug' => 'enterprise', 'description' => 'Big teams',
+        'name' => 'Scale', 'slug' => 'scale', 'description' => 'Big teams',
         'price_monthly' => 9999, 'price_yearly' => 99990, 'currency' => 'inr', 'trial_days' => 30,
         'max_users' => null, 'max_contacts' => null, 'max_whatsapp_numbers' => 10, 'max_campaigns_per_month' => null,
-        'features' => ['api_access' => true, 'evil_feature' => true], 'is_active' => true, 'sort_order' => 4,
+        'max_leads' => 0,
+        'features' => ['automation' => true, 'evil_feature' => true], 'is_active' => true, 'sort_order' => 4,
     ];
 
     $id = $this->postJson('/api/v1/admin/plans', $payload)
         ->assertCreated()
         ->assertJsonPath('data.currency', 'INR')
-        ->assertJsonPath('data.features.api_access', true)
+        ->assertJsonPath('data.features.automation', true)
+        ->assertJsonPath('data.max_leads', 0)
         ->assertJsonMissingPath('data.features.evil_feature')
         ->json('data.id');
 
@@ -314,14 +320,14 @@ it('creates and updates a plan with validation', function () {
 });
 
 it('does not change existing subscription prices when a plan price changes', function () {
-    $growth = SubscriptionPlan::where('slug', 'growth')->first();
+    $growth = SubscriptionPlan::where('slug', 'basic')->first();
 
     $this->actingAs($this->admin, 'web')->patchJson("/api/v1/admin/plans/{$growth->id}", [
         ...$growth->only(['name', 'slug', 'description', 'currency', 'trial_days', 'max_users', 'max_contacts', 'max_whatsapp_numbers', 'max_campaigns_per_month', 'features', 'sort_order']),
-        'price_monthly' => 2999, 'price_yearly' => 29990, 'is_active' => true,
+        'price_monthly' => 1299, 'price_yearly' => 12990, 'is_active' => true,
     ])->assertOk();
 
-    expect((float) Subscription::withoutTenantScope()->where('tenant_id', $this->shopA->id)->value('amount'))->toBe(2499.0);
+    expect((float) Subscription::withoutTenantScope()->where('tenant_id', $this->shopA->id)->value('amount'))->toBe(999.0);
 });
 
 /*
@@ -332,7 +338,7 @@ it('saves settings and closes registration', function () {
     $this->actingAs($this->admin, 'web')
         ->putJson('/api/v1/admin/settings', [
             'platform_name' => 'ChatDesk', 'support_email' => 'help@chatdesk.test',
-            'registration_enabled' => false, 'default_plan' => 'starter',
+            'registration_enabled' => false, 'default_plan' => 'basic',
         ])
         ->assertOk()
         ->assertJsonPath('data.platform_name', 'ChatDesk')
@@ -354,7 +360,7 @@ it('saves settings and closes registration', function () {
 
 it('uses the default plan from settings for new registrations', function () {
     $this->actingAs($this->admin, 'web')->putJson('/api/v1/admin/settings', [
-        'platform_name' => 'WebWhatsApp', 'support_email' => null, 'registration_enabled' => true, 'default_plan' => 'starter',
+        'platform_name' => 'WebWhatsApp', 'support_email' => null, 'registration_enabled' => true, 'default_plan' => 'basic',
     ])->assertOk();
 
     freshBrowser();
@@ -364,14 +370,14 @@ it('uses the default plan from settings for new registrations', function () {
     ])->assertCreated();
 
     $tenant = Tenant::where('name', 'New Biz')->firstOrFail();
-    expect(Subscription::withoutTenantScope()->where('tenant_id', $tenant->id)->first()->plan()->value('slug'))->toBe('starter');
+    expect(Subscription::withoutTenantScope()->where('tenant_id', $tenant->id)->first()->plan()->value('slug'))->toBe('basic');
 });
 
 it('rejects an inactive or unknown default plan and never exposes secrets', function () {
-    SubscriptionPlan::where('slug', 'starter')->update(['is_active' => false]);
+    SubscriptionPlan::where('slug', 'basic')->update(['is_active' => false]);
 
     $response = $this->actingAs($this->admin, 'web')->putJson('/api/v1/admin/settings', [
-        'platform_name' => 'X1', 'registration_enabled' => true, 'default_plan' => 'starter',
+        'platform_name' => 'X1', 'registration_enabled' => true, 'default_plan' => 'basic',
     ])->assertUnprocessable()->assertJsonPath('errors.default_plan.0', 'The default plan must be an active plan.');
 
     $settings = $this->getJson('/api/v1/admin/settings')->assertOk()->getContent();

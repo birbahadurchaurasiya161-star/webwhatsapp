@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Services\Billing\Entitlements;
 use App\Services\WhatsApp\ProviderRegistry;
 use App\Services\WhatsApp\WhatsAppApiLogger;
 use App\Support\Tenancy\CurrentTenant;
@@ -30,6 +31,8 @@ class AppServiceProvider extends ServiceProvider
         // हर request/job के लिए एक ही CurrentTenant object (request ख़त्म → साफ़)
         $this->app->scoped(CurrentTenant::class);
         $this->app->scoped(TenantPermissions::class);
+        // Plan / limits / features — per request cache (docs/BILLING.md)
+        $this->app->scoped(Entitlements::class);
         // WhatsApp provider (Meta Cloud / future BSP) — account->provider से implementation
         $this->app->scoped(ProviderRegistry::class);
         $this->app->scoped(WhatsAppApiLogger::class);

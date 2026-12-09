@@ -13,6 +13,7 @@ use App\Models\Conversation;
 use App\Models\Lead;
 use App\Models\Message;
 use App\Models\Tenant;
+use App\Services\Billing\Entitlements;
 use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
@@ -314,6 +315,12 @@ class AutomationEngine
     /** @return Collection<int, Automation> */
     private function active(array $triggers): Collection
     {
+        // Plan में automation नहीं (downgrade / trial ख़त्म) → rules नहीं चलते; opt-out keywords फिर भी ऊपर संभलते हैं
+        $tenant = app(CurrentTenant::class)->get();
+        if ($tenant && ! app(Entitlements::class)->hasFeature($tenant, 'automation')) {
+            return new Collection;
+        }
+
         return Automation::query()->where('is_active', true)->whereIn('trigger', $triggers)
             ->orderBy('priority')->orderBy('id')->get();
     }

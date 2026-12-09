@@ -11,6 +11,7 @@ use App\Models\TeamInvitation;
 use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Models\User;
+use App\Services\Billing\Entitlements;
 use App\Services\Team\TeamService;
 use App\Support\Audit;
 use App\Support\Tenancy\CurrentTenant;
@@ -61,7 +62,7 @@ class TeamController extends Controller
             ? TeamInvitation::query()->pending()->with(['role:id,name,slug', 'inviter:id,name'])->latest()->get()
             : collect();
 
-        $limit = $tenant->latestSubscription?->plan?->max_users;
+        $limit = app(Entitlements::class)->limit($tenant, 'max_users');
         $used = $members->where('status', TenantUserStatus::Active)->count()
             + $invitations->filter(fn (TeamInvitation $i) => ! $i->isExpired())->count();
 

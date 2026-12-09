@@ -46,9 +46,12 @@ class RegisterBusiness
         [$user, $tenant] = DB::transaction(function () use ($data, $ip, $userAgent) {
             // Default plan: Super Admin → System Settings (न हो तो config/saas.php)
             $plan = SubscriptionPlan::where('slug', app(SystemSettings::class)->get('default_plan'))->where('is_active', true)->first()
-                ?? SubscriptionPlan::where('slug', config('saas.default_plan'))->where('is_active', true)->firstOrFail();
+                ?? SubscriptionPlan::where('slug', config('saas.default_plan'))->where('is_active', true)->first()
+                ?? SubscriptionPlan::where('slug', config('billing.free_plan'))->firstOrFail();
             $ownerRole = Role::system(Role::OWNER);
-            $trialEndsAt = now()->addDays($plan->trial_days ?: config('saas.trial_days'));
+            // Free plan (या trial_days = 0) → कोई trial नहीं, सीधे active
+            $withTrial = ! $plan->isFree() && (int) $plan->trial_days > 0;
+            $trialEndsAt = $withTrial ? now()->addDays((int) $plan->trial_days) : null;
 
             // 1. Owner user
             $user = User::create([
@@ -64,7 +67,7 @@ class RegisterBusiness
                 'slug' => $this->uniqueSlug($data['business_name']),
                 'email' => $user->email,
                 'phone' => $data['phone'],
-                'status' => TenantStatus::Trialing,
+                'status' => $withTrial ? TenantStatus::Trialing : TenantStatus::Active,
                 'trial_ends_at' => $trialEndsAt,
             ]);
 
@@ -81,11 +84,12 @@ class RegisterBusiness
 
             $tenant->subscriptions()->create([
                 'subscription_plan_id' => $plan->id,
-                'status' => SubscriptionStatus::Trialing,
+                'status' => $withTrial ? SubscriptionStatus::Trialing : SubscriptionStatus::Active,
                 'billing_cycle' => BillingCycle::Monthly,
-                'amount' => $plan->price_monthly,
+                'amount' => $withTrial ? $plan->price_monthly : 0,
                 'currency' => $plan->currency,
                 'trial_ends_at' => $trialEndsAt,
+                'current_period_start' => $withTrial ? null : now(),
             ]);
 
             $team = Team::create([

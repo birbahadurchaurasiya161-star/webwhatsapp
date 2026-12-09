@@ -65,9 +65,9 @@ class DemoDataSeeder extends Seeder
             $user->forceFill(['current_tenant_id' => $tenant->id, 'email_verified_at' => now()])->save();
         }
 
-        // 4. Trial subscription (Growth plan)
-        $plan = SubscriptionPlan::where('slug', 'growth')->firstOrFail();
-        $tenant->subscriptions()->firstOrCreate(['subscription_plan_id' => $plan->id], [
+        // 4. Trial subscription (Pro plan) — पहले से कोई subscription हो तो नहीं छूते
+        $plan = SubscriptionPlan::where('slug', 'pro')->firstOrFail();
+        $tenant->subscriptions()->exists() || $tenant->subscriptions()->create(['subscription_plan_id' => $plan->id,
             'status' => SubscriptionStatus::Trialing,
             'billing_cycle' => BillingCycle::Monthly,
             'amount' => $plan->price_monthly,

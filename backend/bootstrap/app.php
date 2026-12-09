@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnforceTenantContext;
+use App\Http\Middleware\EnsurePlanFeature;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\SetCurrentTenant;
 use Illuminate\Foundation\Application;
@@ -31,6 +32,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant' => SetCurrentTenant::class,
             // 'super.admin' → सिर्फ़ platform administrators (Super Admin Panel)
             'super.admin' => EnsureSuperAdmin::class,
+            // 'feature:campaigns' → plan में feature न हो तो बदलाव 403 (docs/BILLING.md)
+            'feature' => EnsurePlanFeature::class,
         ]);
 
         // Route model binding से पहले tenant set हो, ताकि दूसरे tenant का record मिले ही नहीं (404)

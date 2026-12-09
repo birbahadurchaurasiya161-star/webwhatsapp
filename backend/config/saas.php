@@ -14,7 +14,7 @@ return [
     'frontend_url' => rtrim(trim(explode(',', (string) env('FRONTEND_URL', 'http://localhost:5173'))[0]), '/'),
 
     // नए registration को किस plan का trial मिले (subscription_plans.slug)
-    'default_plan' => env('SAAS_DEFAULT_PLAN', 'growth'),
+    'default_plan' => env('SAAS_DEFAULT_PLAN', 'pro'),
 
     // Plan में trial_days न हो तो यह
     'trial_days' => 14,

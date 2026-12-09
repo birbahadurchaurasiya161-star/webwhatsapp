@@ -5,7 +5,9 @@ namespace App\Services\Contacts;
 use App\Enums\ContactActivityType;
 use App\Models\Contact;
 use App\Models\User;
+use App\Services\Billing\Entitlements;
 use App\Support\PhoneNumber;
+use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -35,7 +37,11 @@ class ContactImporter
         'address' => 'address', 'fulladdress' => 'address', 'location' => 'address',
     ];
 
-    public function __construct(private readonly ContactService $contacts) {}
+    public function __construct(
+        private readonly ContactService $contacts,
+        private readonly Entitlements $entitlements,
+        private readonly CurrentTenant $tenant,
+    ) {}
 
     /**
      * @return array{summary: array{total_rows: int, created: int, updated: int, skipped: int, failed: int}, errors: list<array{row: int, message: string}>}
@@ -52,6 +58,9 @@ class ContactImporter
         $errors = [];
         $seenPhones = [];
         $seenEmails = [];
+        // Plan की contact limit — उतने ही नए बनेंगे, बाकी rows "skipped" (update चलते रहते हैं)
+        $tenant = $this->tenant->get();
+        $remaining = $tenant ? $this->entitlements->remaining($tenant, 'max_contacts') : null;
 
         foreach ($rows as $line => $cells) {
             $data = $this->mapRow($columns, $cells);
@@ -108,6 +117,13 @@ class ContactImporter
                 $this->contacts->update($contact, array_filter($data, fn ($v) => $v !== null && $v !== ''), $by, 'Contact updated from CSV import');
                 $summary['updated']++;
             } else {
+                if ($remaining !== null && $remaining <= 0) {
+                    $summary['skipped']++;
+                    $this->addError($errors, $line, 'Not imported: your plan\'s contact limit is reached. Upgrade on the Billing page to import more.');
+
+                    continue;
+                }
+                $remaining = $remaining === null ? null : $remaining - 1;
                 $contact = $this->contacts->create([...$data, 'source' => 'csv_import'], $by, ContactActivityType::Imported);
                 $byPhone[$phone] = $contact->id;
                 $summary['created']++;
