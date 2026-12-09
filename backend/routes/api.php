@@ -33,9 +33,11 @@ use App\Http\Controllers\Api\V1\Tenant\TeamController;
 use App\Http\Controllers\Api\V1\Tenant\TrackingLinkController;
 use App\Http\Controllers\Api\V1\Tenant\WebsiteFormController;
 use App\Http\Controllers\Api\V1\Tenant\WhatsappAccountController;
+use App\Http\Controllers\Api\V1\Tenant\WhatsappWebhookEventController;
 use App\Http\Controllers\Api\V1\Tenant\YouTubeController;
 use App\Http\Controllers\Api\V1\Webhooks\InstagramWebhookController;
 use App\Http\Controllers\Api\V1\Webhooks\MetaWebhookController;
+use App\Http\Controllers\Api\V1\Webhooks\WhatsAppWebhookController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use App\Http\Middleware\PublicCors;
 use Illuminate\Support\Facades\Route;
@@ -122,6 +124,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('/data-deletion', [MetaWebhookController::class, 'dataDeletion'])->name('data-deletion');
         Route::get('/data-deletion/{code}', [MetaWebhookController::class, 'deletionStatus'])->name('deletion-status');
 
+        // WhatsApp Cloud API (messages, statuses, templates, number / account updates)
+        Route::get('/whatsapp', [WhatsAppWebhookController::class, 'verify'])->name('whatsapp.verify');
+        Route::post('/whatsapp', [WhatsAppWebhookController::class, 'receive'])->name('whatsapp');
+
         // Instagram API with Instagram Login
         Route::get('/instagram', [InstagramWebhookController::class, 'verify'])->name('instagram.verify');
         Route::post('/instagram', [InstagramWebhookController::class, 'receive'])->name('instagram');
@@ -202,6 +208,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('/whatsapp-accounts/{whatsappAccount}/health-check', [WhatsappAccountController::class, 'healthCheck'])->middleware('throttle:10,1')->name('whatsapp-accounts.health-check');
             Route::get('/whatsapp-accounts/{whatsappAccount}/logs', [WhatsappAccountController::class, 'logs'])->name('whatsapp-accounts.logs');
             Route::post('/whatsapp-numbers/{whatsappNumber}/register', [WhatsappAccountController::class, 'registerNumber'])->middleware('throttle:5,1')->name('whatsapp-numbers.register');
+            Route::get('/whatsapp-webhook-events', [WhatsappWebhookEventController::class, 'index'])->name('whatsapp-webhook-events.index');
+            Route::post('/whatsapp-webhook-events/{id}/retry', [WhatsappWebhookEventController::class, 'retry'])->whereNumber('id')->middleware('throttle:20,1')->name('whatsapp-webhook-events.retry');
             Route::post('/whatsapp-numbers/{whatsappNumber}/default', [WhatsappAccountController::class, 'makeDefault'])->name('whatsapp-numbers.default');
             Route::apiResource('whatsapp-accounts', WhatsappAccountController::class)->only(['index', 'show', 'destroy'])->parameters(['whatsapp-accounts' => 'whatsappAccount']);
             Route::apiResource('conversations', ConversationController::class)->only(['index', 'show']);

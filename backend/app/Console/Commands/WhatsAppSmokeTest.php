@@ -76,7 +76,7 @@ class WhatsAppSmokeTest extends Command
         try {
             $sent = $provider->send($number, OutboundMessage::template((string) $to, 'hello_world', 'en_US'));
             $this->info("✔ hello_world accepted by WhatsApp: {$sent->providerMessageId}".($sent->status ? " ({$sent->status})" : ''));
-            $this->line('  Delivery / read status arrives by webhook (not built yet) — check the recipient phone.');
+            $this->line('  Delivery / read status arrives by webhook (POST /api/v1/webhooks/meta/whatsapp) — check the recipient phone.');
         } catch (WhatsAppProviderException $e) {
             $this->error("Send failed [{$e->kind}".($e->providerCode ? " #{$e->providerCode}" : '')."]: {$e->getMessage()}");
             $e->details && $this->line("Details: {$e->details}");

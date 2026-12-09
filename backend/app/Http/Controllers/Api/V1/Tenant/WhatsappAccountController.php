@@ -181,7 +181,9 @@ class WhatsappAccountController extends Controller
             'embedded_signup_configured' => filled(config('whatsapp.meta.embedded_signup_config_id')),
             'graph_version' => config('services.meta.graph_version'),
             'required_permissions' => config('whatsapp.meta.required_scopes'),
-            'webhooks_ready' => false,   // WhatsApp webhook receiving (Phase C) अभी नहीं बना
+            'webhooks_ready' => filled(config('services.meta.app_secret')) && filled(config('services.meta.webhook_verify_token')),
+            'webhook_callback_url' => route('api.v1.webhooks.meta.whatsapp'),
+            'webhook_fields' => ['messages', 'message_template_status_update', 'phone_number_quality_update', 'phone_number_name_update', 'account_review_update', 'account_update'],
         ];
     }
 

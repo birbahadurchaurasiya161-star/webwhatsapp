@@ -4,7 +4,8 @@
 कोई unofficial API / scraping नहीं। कोई Meta approval अपने-आप मिला हुआ नहीं माना जाता — जो status Meta लौटाता है वही save और दिखाया जाता है।
 
 > अभी बना: **manual connection** (Meta developer test setup / system user token)।
-> On hold (user के कहने पर): Embedded Signup (B), Webhooks (C), Message भेजना (D), Templates/Campaigns (E)।
+> Webhooks (C) Step 24 में बने — [WHATSAPP_WEBHOOKS.md](WHATSAPP_WEBHOOKS.md)।
+> On hold (user के कहने पर): Embedded Signup (B), Message भेजना (D), Templates/Campaigns (E)।
 
 ---
 
@@ -15,7 +16,7 @@
    ```
    META_APP_ID=...
    META_APP_SECRET=...            # appsecret_proof + debug_token के लिए
-   META_WEBHOOK_VERIFY_TOKEN=...  # Phase C (webhooks) में काम आएगा
+   META_WEBHOOK_VERIFY_TOKEN=...  # WhatsApp webhooks verification (docs/WHATSAPP_WEBHOOKS.md)
    META_GRAPH_VERSION=v23.0
    ```
 3. Integrations → WhatsApp → **Setup guide** में checklist दिखती है (secret की value कभी नहीं, सिर्फ़ "set / not set")।
@@ -129,7 +130,7 @@ Manual token तरीका **हमारे अपने** test / own WABA �
 3. **Tech Provider onboarding** — App Dashboard में WhatsApp → Tech Provider steps, Meta की terms स्वीकार।
 4. **Facebook Login for Business configuration** → Embedded Signup का **Configuration ID** (`WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID`)।
 5. App **Live mode** में, Privacy Policy / Terms URLs, app icon, data deletion URL।
-6. Webhooks (Phase C) — customer के messages / status पाने के लिए।
+6. Webhooks (बन चुके — WHATSAPP_WEBHOOKS.md) — app-level callback URL सभी customers के WABA के लिए एक ही।
 7. Billing: customer का अपना payment method (WABA पर) या partner-led billing (Solution Partner — अलग प्रक्रिया)।
 8. Limits: नए customers शुरू में Meta के messaging limit tiers और ~2 phone numbers की सीमा में; business verification के बाद बढ़ते हैं।
 
