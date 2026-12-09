@@ -23,7 +23,6 @@ import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage'
 import {
   CardIcon,
   ChartIcon,
-  MegaphoneIcon,
 } from '@/components/icons'
 import { DashboardLayout } from '@/layouts/DashboardLayout'
 import { ComingSoonPage } from '@/pages/app/ComingSoonPage'
@@ -41,6 +40,10 @@ import { InstagramInboxPage } from '@/pages/app/InstagramInboxPage'
 import { WhatsAppInboxPage } from '@/pages/app/WhatsAppInboxPage'
 import { WhatsAppTemplatesPage } from '@/pages/app/WhatsAppTemplatesPage'
 import { AutomationsPage } from '@/pages/app/AutomationsPage'
+import { CampaignsPage } from '@/pages/app/CampaignsPage'
+import { CampaignEditorPage } from '@/pages/app/CampaignEditorPage'
+import { CampaignDetailPage } from '@/pages/app/CampaignDetailPage'
+import { ContactListsPage } from '@/pages/app/ContactListsPage'
 import { YouTubeCallbackPage } from '@/pages/app/YouTubeCallbackPage'
 import { YouTubePage } from '@/pages/app/YouTubePage'
 import { SettingsPage } from '@/pages/app/SettingsPage'
@@ -56,7 +59,6 @@ import { StatusPage } from '@/pages/StatusPage'
  */
 /** Sidebar modules जो अगले steps में बनेंगे (अभी साफ़ "coming soon", कोई नकली data नहीं) */
 const COMING_SOON = [
-  { path: 'campaigns', title: 'Campaigns', icon: MegaphoneIcon, description: 'Send approved WhatsApp template broadcasts to segments of your contacts.' },
   { path: 'reports', title: 'Reports', icon: ChartIcon, description: 'Detailed reports on campaigns, conversations and team performance.' },
   { path: 'billing', title: 'Billing', icon: CardIcon, description: 'See your plan, usage and invoices, and upgrade when you are ready.' },
 ]
@@ -131,6 +133,7 @@ export const router = createBrowserRouter([
     children: [
       { path: 'dashboard', element: <DashboardPage /> },
       { path: 'contacts', element: <ContactsPage /> },
+      { path: 'contacts/lists', element: <ContactListsPage /> },
       { path: 'contacts/:id', element: <ContactDetailPage /> },
       { path: 'leads', element: <LeadsPage /> },
       { path: 'leads/sources', element: <LeadSourcesPage /> },
@@ -144,6 +147,10 @@ export const router = createBrowserRouter([
       { path: 'inbox', element: <WhatsAppInboxPage /> },
       { path: 'templates', element: <WhatsAppTemplatesPage /> },
       { path: 'automation', element: <AutomationsPage /> },
+      { path: 'campaigns', element: <CampaignsPage /> },
+      { path: 'campaigns/new', element: <CampaignEditorPage /> },
+      { path: 'campaigns/:id', element: <CampaignDetailPage /> },
+      { path: 'campaigns/:id/edit', element: <CampaignEditorPage /> },
       { path: 'integrations/youtube/callback', element: <YouTubeCallbackPage /> },
       { path: 'youtube', element: <YouTubePage /> },
       { path: 'settings', element: <SettingsPage /> },

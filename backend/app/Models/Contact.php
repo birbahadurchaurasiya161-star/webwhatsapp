@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -20,7 +21,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 #[Fillable([
     'tenant_id', 'name', 'phone', 'wa_id', 'bsuid', 'email', 'company', 'address', 'country_code', 'avatar_path',
-    'opt_in_status', 'opted_in_at', 'opted_out_at', 'source', 'customer_since', 'custom_attributes',
+    'opt_in_status', 'opted_in_at', 'opted_out_at', 'marketing_opted_out_at', 'source', 'customer_since', 'custom_attributes',
     'owner_user_id', 'last_message_at',
 ])]
 class Contact extends Model
@@ -34,6 +35,7 @@ class Contact extends Model
             'opt_in_status' => OptInStatus::class,
             'opted_in_at' => 'datetime',
             'opted_out_at' => 'datetime',
+            'marketing_opted_out_at' => 'datetime',
             'custom_attributes' => 'array',
             'last_message_at' => 'datetime',
             'customer_since' => 'datetime',
@@ -59,6 +61,12 @@ class Contact extends Model
     }
 
     /** @return HasMany<Conversation, $this> */
+    /** @return BelongsToMany<ContactList, $this> */
+    public function lists(): BelongsToMany
+    {
+        return $this->belongsToMany(ContactList::class, 'contact_list_members');
+    }
+
     public function conversations(): HasMany
     {
         return $this->hasMany(Conversation::class);

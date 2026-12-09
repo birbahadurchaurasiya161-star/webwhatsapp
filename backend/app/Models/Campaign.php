@@ -15,10 +15,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * campaigns 🏢 — Broadcast (approved template message कई contacts को)।
  */
 #[Fillable([
-    'tenant_id', 'whatsapp_number_id', 'name', 'template_name', 'template_language',
-    'template_variables', 'audience_filter', 'status', 'scheduled_at', 'started_at', 'completed_at',
-    'total_recipients', 'sent_count', 'delivered_count', 'read_count', 'replied_count', 'failed_count',
-    'estimated_cost', 'created_by',
+    'tenant_id', 'whatsapp_number_id', 'template_id', 'name', 'template_name', 'template_language', 'template_category',
+    'template_variables', 'audience_filter', 'status', 'pause_reason', 'scheduled_at', 'rate_per_minute', 'started_at', 'paused_at',
+    'completed_at', 'canceled_at', 'total_recipients', 'sent_count', 'delivered_count', 'read_count', 'replied_count', 'failed_count',
+    'skipped_count', 'estimated_cost', 'created_by', 'updated_by',
 ])]
 class Campaign extends Model
 {
@@ -33,6 +33,8 @@ class Campaign extends Model
             'scheduled_at' => 'datetime',
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
+            'paused_at' => 'datetime',
+            'canceled_at' => 'datetime',
             'estimated_cost' => 'decimal:4',
         ];
     }
@@ -53,6 +55,12 @@ class Campaign extends Model
     public function recipients(): HasMany
     {
         return $this->hasMany(CampaignRecipient::class);
+    }
+
+    /** @return BelongsTo<WhatsappTemplate, $this> */
+    public function template(): BelongsTo
+    {
+        return $this->belongsTo(WhatsappTemplate::class, 'template_id');
     }
 
     /** @return HasMany<Message, $this> */

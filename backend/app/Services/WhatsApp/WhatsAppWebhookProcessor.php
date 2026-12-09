@@ -18,6 +18,7 @@ use App\Models\MessageStatusEvent;
 use App\Models\WhatsappAccount;
 use App\Models\WhatsappNumber;
 use App\Models\WhatsappTemplate;
+use App\Services\Campaigns\CampaignTracker;
 use App\Services\Contacts\ContactService;
 use App\Services\WhatsApp\Events\AccountUpdated;
 use App\Services\WhatsApp\Events\InboundMessage;
@@ -110,6 +111,7 @@ class WhatsAppWebhookProcessor
                 }
                 // Automations (STOP / welcome / keyword / business hours) — commit के बाद queue में
                 RunAutomations::dispatch($message->tenant_id, 'message', $message->id)->afterCommit();
+                app(CampaignTracker::class)->reply($message);   // campaign "replied" गिनती
 
                 // Conversation: पुराना (देर से आया) message preview / window को पीछे न ले जाए
                 $at = $e->timestamp->toMutable();
@@ -277,6 +279,9 @@ class WhatsAppWebhookProcessor
 
     private function broadcastMessage(Message $message): void
     {
+        if ($message->campaign_id) {
+            app(CampaignTracker::class)->sync($message);   // campaign report / auto-pause
+        }
         if ($conversation = Conversation::query()->find($message->conversation_id)) {
             app(InboxBroadcaster::class)->conversation($conversation, 'message.status', $message->id);
         }

@@ -18,7 +18,9 @@ use App\Http\Controllers\Api\V1\Auth\SessionController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\PlatformController;
 use App\Http\Controllers\Api\V1\Tenant\AutomationController;
+use App\Http\Controllers\Api\V1\Tenant\CampaignController;
 use App\Http\Controllers\Api\V1\Tenant\ContactController;
+use App\Http\Controllers\Api\V1\Tenant\ContactListController;
 use App\Http\Controllers\Api\V1\Tenant\ConversationController;
 use App\Http\Controllers\Api\V1\Tenant\DashboardController as TenantDashboardController;
 use App\Http\Controllers\Api\V1\Tenant\FacebookLeadAdsController;
@@ -244,6 +246,35 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             });
 
             // Instagram DMs (inbox.* permissions)
+            // WhatsApp campaigns — campaigns.view / create / send
+            Route::prefix('campaigns')->name('campaigns.')->group(function () {
+                Route::get('/', [CampaignController::class, 'index'])->name('index');
+                Route::get('/options', [CampaignController::class, 'options'])->name('options');
+                Route::post('/preview', [CampaignController::class, 'preview'])->middleware('throttle:30,1')->name('preview');
+                Route::post('/', [CampaignController::class, 'store'])->middleware('throttle:30,1')->name('store');
+                Route::get('/{campaign}', [CampaignController::class, 'show'])->name('show');
+                Route::put('/{campaign}', [CampaignController::class, 'update'])->name('update');
+                Route::get('/{campaign}/recipients', [CampaignController::class, 'recipients'])->name('recipients');
+                Route::post('/{campaign}/schedule', [CampaignController::class, 'schedule'])->middleware('throttle:20,1')->name('schedule');
+                Route::post('/{campaign}/unschedule', [CampaignController::class, 'unschedule'])->name('unschedule');
+                Route::post('/{campaign}/pause', [CampaignController::class, 'pause'])->name('pause');
+                Route::post('/{campaign}/resume', [CampaignController::class, 'resume'])->name('resume');
+                Route::post('/{campaign}/cancel', [CampaignController::class, 'cancel'])->name('cancel');
+                Route::delete('/{campaign}', [CampaignController::class, 'destroy'])->name('destroy');
+            });
+
+            // Contact lists (campaign audience) — contacts.view / contacts.update
+            Route::prefix('contact-lists')->name('contact-lists.')->group(function () {
+                Route::get('/', [ContactListController::class, 'index'])->name('index');
+                Route::post('/', [ContactListController::class, 'store'])->name('store');
+                Route::put('/{contactList}', [ContactListController::class, 'update'])->name('update');
+                Route::delete('/{contactList}', [ContactListController::class, 'destroy'])->name('destroy');
+                Route::get('/{contactList}/members', [ContactListController::class, 'members'])->name('members');
+                Route::post('/{contactList}/members', [ContactListController::class, 'addMembers'])->name('members.store');
+                Route::delete('/{contactList}/members', [ContactListController::class, 'removeMembers'])->name('members.destroy');
+                Route::post('/{contactList}/opt-in', [ContactListController::class, 'optIn'])->middleware('throttle:20,1')->name('opt-in');
+            });
+
             // WhatsApp Automations (rule-based) — automations.view / automations.manage
             Route::prefix('automations')->name('automations.')->group(function () {
                 Route::get('/', [AutomationController::class, 'index'])->name('index');

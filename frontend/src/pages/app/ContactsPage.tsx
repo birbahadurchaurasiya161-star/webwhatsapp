@@ -92,6 +92,9 @@ export function ContactsPage() {
         }
         actions={
           <>
+            <Link to="/contacts/lists" className={buttonClass('secondary')}>
+              Lists
+            </Link>
             {abilities?.import && (
               <button type="button" onClick={() => setDialog({ type: 'import' })} className={buttonClass('secondary')}>
                 <UploadIcon className="size-4" /> Import

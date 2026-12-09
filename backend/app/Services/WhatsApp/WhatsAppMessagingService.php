@@ -16,6 +16,7 @@ use App\Models\Message;
 use App\Models\User;
 use App\Models\WhatsappNumber;
 use App\Models\WhatsappTemplate;
+use App\Services\Campaigns\CampaignTracker;
 use App\Services\WhatsApp\Data\MediaFile;
 use App\Services\WhatsApp\Data\OutboundMessage;
 use App\Support\Inbox\InboxBroadcaster;
@@ -115,7 +116,8 @@ class WhatsAppMessagingService
      *
      * @param  array{header_text?: string|null, body?: list<string>, buttons?: array<int|string, string>}  $values
      */
-    public function sendTemplate(Conversation $conversation, ?User $by, WhatsappTemplate $template, array $values, ?UploadedFile $headerFile = null, array $meta = []): Message
+    /** $extra: campaign_id (campaign message), delay (seconds — campaign sending queue की रफ़्तार) */
+    public function sendTemplate(Conversation $conversation, ?User $by, WhatsappTemplate $template, array $values, ?UploadedFile $headerFile = null, array $meta = [], array $extra = []): Message
     {
         $this->assertCanSend($conversation, template: true);
         if ($template->whatsapp_account_id !== $conversation->whatsappNumber->whatsapp_account_id) {
@@ -140,6 +142,7 @@ class WhatsAppMessagingService
         return $this->queue($conversation, $by, [
             'type' => MessageType::Template,
             'template_id' => $template->id,
+            'campaign_id' => $extra['campaign_id'] ?? null,
             'body' => $prepared['body'],
             ...$media,
             'payload' => [
@@ -152,7 +155,7 @@ class WhatsAppMessagingService
                 'filename' => isset($media['media_path']) ? $this->safeFilename($headerFile->getClientOriginalName(), $headerFile->guessExtension() ?: 'bin') : null,
                 ...$meta,
             ],
-        ]);
+        ], (int) ($extra['delay'] ?? 0));
     }
 
     /**
@@ -160,7 +163,7 @@ class WhatsAppMessagingService
      *
      * @param  array{header_text?: string|null, body?: list<string>, buttons?: array<int|string, string>}  $values
      */
-    public function startWithTemplate(Contact $contact, WhatsappNumber $number, ?User $by, WhatsappTemplate $template, array $values, ?UploadedFile $headerFile = null, array $meta = []): Message
+    public function startWithTemplate(Contact $contact, WhatsappNumber $number, ?User $by, WhatsappTemplate $template, array $values, ?UploadedFile $headerFile = null, array $meta = [], array $extra = []): Message
     {
         if (! $contact->phone) {
             throw ValidationException::withMessages(['contact_id' => 'This contact has no phone number.']);
@@ -168,7 +171,7 @@ class WhatsAppMessagingService
         $conversation = Conversation::query()->where('contact_id', $contact->id)->where('whatsapp_number_id', $number->id)->latest('id')->first()
             ?? Conversation::create(['tenant_id' => $contact->tenant_id, 'contact_id' => $contact->id, 'whatsapp_number_id' => $number->id, 'status' => ConversationStatus::Open]);
 
-        return $this->sendTemplate($conversation, $by, $template, $values, $headerFile, $meta);
+        return $this->sendTemplate($conversation, $by, $template, $values, $headerFile, $meta, $extra);
     }
 
     /**
@@ -291,7 +294,7 @@ class WhatsAppMessagingService
     }
 
     /** @param  array<string, mixed>  $attributes */
-    private function queue(Conversation $conversation, ?User $by, array $attributes): Message
+    private function queue(Conversation $conversation, ?User $by, array $attributes, int $delay = 0): Message
     {
         $message = DB::transaction(function () use ($conversation, $by, $attributes) {
             $message = Message::create([
@@ -310,14 +313,14 @@ class WhatsAppMessagingService
                 'last_message_preview' => mb_strimwidth($message->body ?? '['.$message->type->value.']', 0, 250, '…'),
                 // Automation का भेजना team का जवाब नहीं — unread / first response वैसे ही
                 'first_response_at' => $by ? ($conversation->first_response_at ?? now()) : $conversation->first_response_at,
-                'unread_count' => $by ? 0 : $conversation->unread_count,
+                'unread_count' => $by ? 0 : (int) $conversation->unread_count,
                 'status' => in_array($conversation->status, [ConversationStatus::Closed, ConversationStatus::Resolved], true) ? ConversationStatus::Open : $conversation->status,
             ])->save();
 
             return $message;
         });
 
-        SendWhatsAppMessage::dispatch($message->tenant_id, $message->id);
+        SendWhatsAppMessage::dispatch($message->tenant_id, $message->id)->delay($delay > 0 ? now()->addSeconds($delay) : null);
         $this->broadcast($message, 'message.sent');
 
         return $message;
@@ -325,6 +328,9 @@ class WhatsAppMessagingService
 
     private function broadcast(Message $message, string $type): void
     {
+        if ($message->campaign_id) {
+            app(CampaignTracker::class)->sync($message);   // campaign report / auto-pause
+        }
         if ($conversation = Conversation::query()->find($message->conversation_id)) {
             app(InboxBroadcaster::class)->conversation($conversation, $type, $message->id);
         }
