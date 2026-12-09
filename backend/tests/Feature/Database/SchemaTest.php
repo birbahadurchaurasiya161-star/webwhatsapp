@@ -53,7 +53,7 @@ it('indexes tenant_id as the first column on every table that has it', function 
 it('seeds permissions, system roles and plans (no demo data outside local)', function () {
     $this->seed(DatabaseSeeder::class);
 
-    expect(DB::table('permissions')->count())->toBe(49)
+    expect(DB::table('permissions')->count())->toBe(52)
         ->and(DB::table('roles')->whereNull('tenant_id')->pluck('slug')->all())
         ->toEqualCanonicalizing(['owner', 'admin', 'manager', 'agent'])
         ->and(DB::table('subscription_plans')->pluck('slug')->all())
@@ -65,7 +65,7 @@ it('can run the seeders twice without creating duplicates', function () {
     $this->seed(DatabaseSeeder::class);
     $this->seed(DatabaseSeeder::class);
 
-    expect(DB::table('permissions')->count())->toBe(49)
+    expect(DB::table('permissions')->count())->toBe(52)
         ->and(DB::table('roles')->count())->toBe(4)
         ->and(DB::table('subscription_plans')->count())->toBe(3);
 });

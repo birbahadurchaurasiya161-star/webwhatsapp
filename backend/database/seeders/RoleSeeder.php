@@ -41,6 +41,7 @@ class RoleSeeder extends Seeder
                     'templates.view', 'templates.manage',
                     'automations.view', 'automations.manage',
                     'teams.view', 'teams.manage', 'reports.view',
+                    'assets.view', 'assets.upload', 'assets.manage',
                 ],
             ],
             Role::AGENT => [
@@ -51,6 +52,7 @@ class RoleSeeder extends Seeder
                     'contacts.view', 'contacts.create', 'contacts.update',
                     'leads.view', 'leads.create', 'leads.update',
                     'tasks.view', 'tasks.create', 'tasks.update',
+                    'assets.view',
                 ],
             ],
         ];

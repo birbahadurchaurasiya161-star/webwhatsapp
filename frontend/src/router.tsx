@@ -4,6 +4,7 @@ import { GuestRoute, ProtectedRoute } from '@/components/auth/RouteGuards'
 import { AdminAuthProvider } from '@/context/AdminAuthProvider'
 import { AdminLayout } from '@/layouts/AdminLayout'
 import { AppLayout } from '@/layouts/AppLayout'
+import { AdminAssetLibraryPage } from '@/pages/admin/AdminAssetLibraryPage'
 import { AdminAuditLogsPage } from '@/pages/admin/AdminAuditLogsPage'
 import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { AdminLoginPage } from '@/pages/admin/AdminLoginPage'
@@ -40,6 +41,7 @@ import { WhatsAppInboxPage } from '@/pages/app/WhatsAppInboxPage'
 import { WhatsAppTemplatesPage } from '@/pages/app/WhatsAppTemplatesPage'
 import { AutomationsPage } from '@/pages/app/AutomationsPage'
 import { ReportsPage } from '@/pages/app/ReportsPage'
+import { AssetLibraryPage } from '@/pages/app/AssetLibraryPage'
 import { CampaignsPage } from '@/pages/app/CampaignsPage'
 import { CampaignEditorPage } from '@/pages/app/CampaignEditorPage'
 import { CampaignDetailPage } from '@/pages/app/CampaignDetailPage'
@@ -89,6 +91,7 @@ export const router = createBrowserRouter([
           { path: 'users', element: <AdminUsersPage /> },
           { path: 'plans', element: <AdminPlansPage /> },
           { path: 'audit-logs', element: <AdminAuditLogsPage /> },
+          { path: 'library', element: <AdminAssetLibraryPage /> },
           { path: 'settings', element: <AdminSettingsPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
@@ -147,6 +150,7 @@ export const router = createBrowserRouter([
       { path: 'templates', element: <WhatsAppTemplatesPage /> },
       { path: 'automation', element: <AutomationsPage /> },
       { path: 'reports', element: <ReportsPage /> },
+      { path: 'library', element: <AssetLibraryPage /> },
       { path: 'campaigns', element: <CampaignsPage /> },
       { path: 'campaigns/new', element: <CampaignEditorPage /> },
       { path: 'campaigns/:id', element: <CampaignDetailPage /> },

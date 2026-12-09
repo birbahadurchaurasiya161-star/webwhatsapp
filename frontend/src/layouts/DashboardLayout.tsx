@@ -19,6 +19,7 @@ import {
   TargetIcon,
   TaskIcon,
   TemplateIcon,
+  SparkIcon,
   UsersIcon,
 } from '@/components/icons'
 import { useAuth } from '@/hooks/useAuth'
@@ -43,6 +44,7 @@ const NAV_GROUPS: { title?: string; items: NavItem[] }[] = [
       { to: '/campaigns', label: 'Campaigns', icon: MegaphoneIcon },
       { to: '/automation', label: 'Automation', icon: BotIcon },
       { to: '/templates', label: 'Templates', icon: TemplateIcon },
+      { to: '/library', label: 'Asset library', icon: SparkIcon },
       { to: '/reports', label: 'Reports', icon: ChartIcon },
       { to: '/youtube', label: 'YouTube Tracking', icon: YouTubeIcon },
     ],

@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             PermissionSeeder::class,
             RoleSeeder::class,
             SubscriptionPlanSeeder::class,
+            AssetLibrarySeeder::class,
         ]);
 
         // सिर्फ़ local development में demo data

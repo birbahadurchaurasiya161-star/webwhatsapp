@@ -77,6 +77,11 @@ class PermissionSeeder extends Seeder
             'automations.view' => 'View WhatsApp automations and their logs',
             'automations.manage' => 'Create, edit, enable and disable automations',
         ],
+        'assets' => [
+            'assets.view' => 'Browse the asset and template library',
+            'assets.upload' => 'Upload images and save stock photos or designs',
+            'assets.manage' => 'Approve, disable and delete workspace assets',
+        ],
         'campaigns' => [
             'campaigns.view' => 'View campaigns',
             'campaigns.create' => 'Create and edit campaigns',

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\PublicTrackingController;
 use App\Http\Controllers\Api\V1\Admin\AdminAuthController;
+use App\Http\Controllers\Api\V1\Admin\AssetLibraryController as AdminAssetLibraryController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController as AdminAuditLogController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Api\V1\Admin\PlanController as AdminPlanController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\SessionController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\PlatformController;
+use App\Http\Controllers\Api\V1\Tenant\AssetLibraryController;
 use App\Http\Controllers\Api\V1\Tenant\AutomationController;
 use App\Http\Controllers\Api\V1\Tenant\CampaignController;
 use App\Http\Controllers\Api\V1\Tenant\ContactController;
@@ -178,6 +180,21 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('/export', [MarketingReportController::class, 'export'])->middleware('throttle:10,1')->name('export');
             });
 
+            // Free assets + templates library (Step 32) — assets.view / assets.upload / assets.manage
+            Route::prefix('assets')->name('assets.')->group(function () {
+                Route::get('/library', [AssetLibraryController::class, 'library'])->name('library');
+                Route::get('/library/{asset}/file', [AssetLibraryController::class, 'libraryFile'])->name('library.file');
+                Route::get('/stock/search', [AssetLibraryController::class, 'stockSearch'])->middleware('throttle:30,1')->name('stock.search');
+                Route::post('/stock', [AssetLibraryController::class, 'stockSave'])->middleware('throttle:30,1')->name('stock.save');
+                Route::get('/mine', [AssetLibraryController::class, 'index'])->name('mine.index');
+                Route::post('/mine', [AssetLibraryController::class, 'store'])->middleware('throttle:30,1')->name('mine.store');
+                Route::post('/mine/designs', [AssetLibraryController::class, 'storeDesign'])->middleware('throttle:30,1')->name('mine.designs');
+                Route::patch('/mine/{asset}', [AssetLibraryController::class, 'update'])->name('mine.update');
+                Route::post('/mine/{asset}/approve', [AssetLibraryController::class, 'approve'])->name('mine.approve');
+                Route::post('/mine/{asset}/disable', [AssetLibraryController::class, 'disable'])->name('mine.disable');
+                Route::delete('/mine/{asset}', [AssetLibraryController::class, 'destroy'])->name('mine.destroy');
+                Route::get('/mine/{asset}/file', [AssetLibraryController::class, 'file'])->name('mine.file');
+            });
             // export/import पहले — वरना "export" को {contact} ID समझ लिया जाता
             Route::get('/contacts/export', [ContactController::class, 'export'])
                 ->middleware('throttle:10,1')
@@ -370,6 +387,15 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::put('/settings', [AdminSettingController::class, 'update'])->name('settings.update');
 
             Route::get('/audit-logs', [AdminAuditLogController::class, 'index'])->name('audit-logs.index');
+
+            Route::get('/asset-sources', [AdminAssetLibraryController::class, 'sources'])->name('asset-sources.index');
+            Route::patch('/asset-sources/{source:key}', [AdminAssetLibraryController::class, 'updateSource'])->name('asset-sources.update');
+            Route::get('/library-assets', [AdminAssetLibraryController::class, 'index'])->name('library-assets.index');
+            Route::post('/library-assets', [AdminAssetLibraryController::class, 'store'])->name('library-assets.store');
+            Route::post('/library-assets/{asset}/approve', [AdminAssetLibraryController::class, 'approve'])->name('library-assets.approve');
+            Route::post('/library-assets/{asset}/disable', [AdminAssetLibraryController::class, 'disable'])->name('library-assets.disable');
+            Route::delete('/library-assets/{asset}', [AdminAssetLibraryController::class, 'destroy'])->name('library-assets.destroy');
+            Route::get('/library-assets/{asset}/file', [AdminAssetLibraryController::class, 'file'])->name('library-assets.file');
         });
     });
 
