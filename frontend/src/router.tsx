@@ -24,7 +24,6 @@ import {
   BotIcon,
   CardIcon,
   ChartIcon,
-  InboxIcon,
   MegaphoneIcon,
   TemplateIcon,
 } from '@/components/icons'
@@ -41,6 +40,7 @@ import { FacebookCallbackPage } from '@/pages/app/FacebookCallbackPage'
 import { IntegrationsPage } from '@/pages/app/IntegrationsPage'
 import { InstagramCallbackPage } from '@/pages/app/InstagramCallbackPage'
 import { InstagramInboxPage } from '@/pages/app/InstagramInboxPage'
+import { WhatsAppInboxPage } from '@/pages/app/WhatsAppInboxPage'
 import { YouTubeCallbackPage } from '@/pages/app/YouTubeCallbackPage'
 import { YouTubePage } from '@/pages/app/YouTubePage'
 import { SettingsPage } from '@/pages/app/SettingsPage'
@@ -56,7 +56,6 @@ import { StatusPage } from '@/pages/StatusPage'
  */
 /** Sidebar modules जो अगले steps में बनेंगे (अभी साफ़ "coming soon", कोई नकली data नहीं) */
 const COMING_SOON = [
-  { path: 'inbox', title: 'WhatsApp Inbox', icon: InboxIcon, description: 'Reply to customers from one shared team inbox, assign chats and track response times.' },
   { path: 'campaigns', title: 'Campaigns', icon: MegaphoneIcon, description: 'Send approved WhatsApp template broadcasts to segments of your contacts.' },
   { path: 'automation', title: 'Automation', icon: BotIcon, description: 'Auto-replies, chatbots and workflows that run without your team.' },
   { path: 'templates', title: 'Templates', icon: TemplateIcon, description: 'Create and submit WhatsApp message templates for Meta approval.' },
@@ -144,6 +143,7 @@ export const router = createBrowserRouter([
       { path: 'integrations/facebook/callback', element: <FacebookCallbackPage /> },
       { path: 'integrations/instagram/callback', element: <InstagramCallbackPage /> },
       { path: 'instagram', element: <InstagramInboxPage /> },
+      { path: 'inbox', element: <WhatsAppInboxPage /> },
       { path: 'integrations/youtube/callback', element: <YouTubeCallbackPage /> },
       { path: 'youtube', element: <YouTubePage /> },
       { path: 'settings', element: <SettingsPage /> },

@@ -33,6 +33,7 @@ use App\Http\Controllers\Api\V1\Tenant\TeamController;
 use App\Http\Controllers\Api\V1\Tenant\TrackingLinkController;
 use App\Http\Controllers\Api\V1\Tenant\WebsiteFormController;
 use App\Http\Controllers\Api\V1\Tenant\WhatsappAccountController;
+use App\Http\Controllers\Api\V1\Tenant\WhatsAppInboxController;
 use App\Http\Controllers\Api\V1\Tenant\WhatsappWebhookEventController;
 use App\Http\Controllers\Api\V1\Tenant\YouTubeController;
 use App\Http\Controllers\Api\V1\Webhooks\InstagramWebhookController;
@@ -241,6 +242,15 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             });
 
             // Instagram DMs (inbox.* permissions)
+            // WhatsApp Inbox — messages भेजना / history / media (inbox.* permissions)
+            Route::prefix('whatsapp')->name('whatsapp.')->group(function () {
+                Route::get('/conversations', [WhatsAppInboxController::class, 'index'])->name('conversations.index');
+                Route::get('/conversations/{conversation}', [WhatsAppInboxController::class, 'show'])->name('conversations.show');
+                Route::patch('/conversations/{conversation}', [WhatsAppInboxController::class, 'update'])->name('conversations.update');
+                Route::post('/conversations/{conversation}/messages', [WhatsAppInboxController::class, 'send'])->middleware('throttle:60,1')->name('conversations.send');
+                Route::get('/messages/{message}/media', [WhatsAppInboxController::class, 'media'])->whereNumber('message')->name('messages.media');
+            });
+
             Route::prefix('instagram/conversations')->name('instagram.conversations.')->group(function () {
                 Route::get('/', [InstagramConversationController::class, 'index'])->name('index');
                 Route::get('/{conversation}', [InstagramConversationController::class, 'show'])->name('show');

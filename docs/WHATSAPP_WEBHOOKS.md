@@ -44,7 +44,7 @@ Raw body पर `hash_hmac` + `hash_equals` (timing-safe)। Header न हो /
 - Contact: `wa_id` / phone (E.164) / BSUID से मौजूदा contact; नहीं तो नया (`source = whatsapp`, नाम = WhatsApp profile name)। CRM में रखा नाम कभी overwrite नहीं।
 - Conversation: उस contact + number की आख़िरी conversation; resolved / closed हो तो फिर **open**।
 - Message: `direction=inbound`, `status=received`, type (text, image, video, audio, document, sticker, location, contacts, interactive, reaction; quick-reply `button` → interactive; बाकी → system "Unsupported …")।
-- Media: सिर्फ़ `media_id` + mime type save (file download Phase D में; Meta media ~30 दिन उपलब्ध)।
+- Media: `media_id` save → `DownloadWhatsAppMedia` job file private disk पर लाता है (WHATSAPP_MESSAGING.md)।
 - Reply (`context.id`) → `reply_to_message_id`।
 - Conversation: preview, `last_inbound_at`, **24-घंटे window** (`window_expires_at`), `unread_count`। देर से आया पुराना message preview / window पीछे नहीं ले जाता।
 - WhatsApp username वाले users (सिर्फ़ BSUID, phone नहीं) अभी skip (`skipped_no_phone`) — `contacts.phone` ज़रूरी है।

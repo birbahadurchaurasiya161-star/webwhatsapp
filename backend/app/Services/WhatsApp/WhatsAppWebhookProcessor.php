@@ -9,9 +9,11 @@ use App\Enums\MessageType;
 use App\Enums\PricingCategory;
 use App\Enums\WhatsappAccountStatus;
 use App\Enums\WhatsappNumberStatus;
+use App\Jobs\DownloadWhatsAppMedia;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\MessageStatusEvent;
 use App\Models\WhatsappAccount;
 use App\Models\WhatsappNumber;
 use App\Models\WhatsappTemplate;
@@ -24,6 +26,7 @@ use App\Services\WhatsApp\Events\TemplateStatusChanged;
 use App\Services\WhatsApp\Events\WebhookEvent;
 use App\Support\PhoneNumber;
 use App\Support\Tenancy\CurrentTenant;
+use Carbon\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -84,7 +87,7 @@ class WhatsAppWebhookProcessor
                 $conversation = $this->conversationFor($contact, $number);
                 [$type, $body] = $this->typeAndBody($e);
 
-                Message::create([
+                $message = Message::create([
                     'tenant_id' => $number->tenant_id,
                     'conversation_id' => $conversation->id,
                     'contact_id' => $contact->id,
@@ -100,6 +103,9 @@ class WhatsAppWebhookProcessor
                     'status' => MessageStatus::Received,
                     'sent_at' => $e->timestamp,
                 ]);
+                if ($message->media_id) {
+                    DownloadWhatsAppMedia::dispatch($message->tenant_id, $message->id)->afterCommit();
+                }
 
                 // Conversation: पुराना (देर से आया) message preview / window को पीछे न ले जाए
                 $at = $e->timestamp->toMutable();
@@ -230,7 +236,40 @@ class WhatsAppWebhookProcessor
             return 'status_recorded';   // message अभी हमारे पास नहीं (या अनजान status) — history में रखा
         }
 
-        $at = $e->timestamp->toMutable();
+        $this->applyToMessage($message, $next, $e->timestamp->toMutable(), $e->errorCode, $e->errorTitle, $e->errorDetails, $e->pricing);
+        $message->save();
+
+        return 'status';
+    }
+
+    /**
+     * Send से पहले आए status webhooks (wamid save होने से पहले — race) को message से जोड़ो और लागू करो।
+     * Messaging job wamid मिलते ही यह चलाता है।
+     */
+    public function applyRecordedStatuses(Message $message): void
+    {
+        if (! $message->wa_message_id) {
+            return;
+        }
+
+        DB::transaction(function () use ($message) {
+            $events = MessageStatusEvent::query()->where('wa_message_id', $message->wa_message_id)->whereNull('message_id')->orderBy('occurred_at')->lockForUpdate()->get();
+            if ($events->isEmpty()) {
+                return;
+            }
+            foreach ($events as $event) {
+                $event->forceFill(['message_id' => $message->id])->save();
+                if ($next = MessageStatus::tryFrom($event->status)) {
+                    $this->applyToMessage($message, $next, ($event->occurred_at ?? now())->toMutable(), $event->error_code, $event->error_title, null, $event->pricing);
+                }
+            }
+            $message->save();
+        });
+    }
+
+    /** @param  array<string, mixed>|null  $pricing */
+    private function applyToMessage(Message $message, MessageStatus $next, Carbon $at, ?string $errorCode, ?string $errorTitle, ?string $errorDetails, ?array $pricing): void
+    {
         $column = ['sent' => 'sent_at', 'delivered' => 'delivered_at', 'read' => 'read_at', 'failed' => 'failed_at'][$next->value] ?? null;
         // असली timestamp — पहले अनुमान से भरा (जैसे read से delivered) हो तो सबसे पहला समय रखो
         if ($column && ($message->{$column} === null || $at->lt($message->{$column}))) {
@@ -248,16 +287,13 @@ class WhatsAppWebhookProcessor
             $message->status = $next;
         }
         if ($next === MessageStatus::Failed && $message->status === MessageStatus::Failed) {
-            $message->error_code = $e->errorCode ? mb_substr($e->errorCode, 0, 20) : null;
-            $message->error_message = mb_strimwidth(trim(($e->errorTitle ?? 'Message failed').($e->errorDetails ? ': '.$e->errorDetails : '')), 0, 500);
+            $message->error_code = $errorCode ? mb_substr($errorCode, 0, 20) : null;
+            $message->error_message = mb_strimwidth(trim(($errorTitle ?? 'Message failed').($errorDetails ? ': '.$errorDetails : '')), 0, 500);
         }
-        if ($e->pricing) {
-            $message->pricing_category = PricingCategory::tryFrom(strtolower((string) ($e->pricing['category'] ?? ''))) ?? $message->pricing_category;
-            $message->billable = isset($e->pricing['billable']) ? (bool) $e->pricing['billable'] : $message->billable;
+        if ($pricing) {
+            $message->pricing_category = PricingCategory::tryFrom(strtolower((string) ($pricing['category'] ?? ''))) ?? $message->pricing_category;
+            $message->billable = isset($pricing['billable']) ? (bool) $pricing['billable'] : $message->billable;
         }
-        $message->save();
-
-        return 'status';
     }
 
     // ───────────────────────── account-level events ─────────────────────────

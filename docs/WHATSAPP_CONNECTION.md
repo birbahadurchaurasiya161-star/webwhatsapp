@@ -5,7 +5,8 @@
 
 > अभी बना: **manual connection** (Meta developer test setup / system user token)।
 > Webhooks (C) Step 24 में बने — [WHATSAPP_WEBHOOKS.md](WHATSAPP_WEBHOOKS.md)।
-> On hold (user के कहने पर): Embedded Signup (B), Message भेजना (D), Templates/Campaigns (E)।
+> Messaging (D) Step 25 में — [WHATSAPP_MESSAGING.md](WHATSAPP_MESSAGING.md)।
+> On hold (user के कहने पर): Embedded Signup (B), Templates/Campaigns (E)।
 
 ---
 

@@ -7,7 +7,8 @@ enum MessageStatus: string
 {
     use EnumValues;
 
-    case Queued = 'queued';
+    case Queued = 'queued';          // हमारी queue में, अभी WhatsApp को नहीं भेजा
+    case Accepted = 'accepted';      // Cloud API ने request ली (wamid मिला) — "sent" webhook से ही
     case Sent = 'sent';
     case Delivered = 'delivered';
     case Read = 'read';
@@ -19,10 +20,11 @@ enum MessageStatus: string
     {
         return match ($this) {
             self::Queued => 0,
-            self::Sent => 1,
-            self::Delivered => 2,
-            self::Read => 3,
-            self::Failed => 4,
+            self::Accepted => 1,
+            self::Sent => 2,
+            self::Delivered => 3,
+            self::Read => 4,
+            self::Failed => 5,
             self::Received => 0,
         };
     }

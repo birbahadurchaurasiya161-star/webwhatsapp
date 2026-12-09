@@ -97,3 +97,83 @@ export interface WhatsAppWebhookEvents {
   last24h: Partial<Record<WhatsAppWebhookEvent["status"], number>>;
   lastReceivedAt: string | null;
 }
+
+/* ───────────── Inbox (messaging) ───────────── */
+
+export type WhatsAppMessageStatus =
+  "queued" | "accepted" | "sent" | "delivered" | "read" | "failed" | "received";
+
+export interface WhatsAppInboxNumber {
+  id: number;
+  display_phone_number: string;
+  verified_name: string | null;
+  status: string | null;
+  is_default: boolean;
+  is_test_number: boolean;
+}
+
+export interface WhatsAppConversation {
+  id: string;
+  name: string | null;
+  phone: string | null;
+  contact_id: string | null;
+  status: "open" | "pending" | "resolved" | "closed";
+  number: {
+    id: number;
+    display_phone_number: string;
+    verified_name: string | null;
+  } | null;
+  last_message_at: string | null;
+  last_message_preview: string | null;
+  unread_count: number;
+  window_expires_at: string | null;
+  window_open: boolean;
+  blocked_reason: string | null;
+}
+
+export interface WhatsAppMessage {
+  id: number;
+  direction: "in" | "out";
+  type: string;
+  body: string | null;
+  media: {
+    url: string | null;
+    mime_type: string | null;
+    size: number | null;
+    filename: string | null;
+    state: "ready" | "downloading" | "unavailable";
+    error: string | null;
+  } | null;
+  reply_to: { id: number; body: string } | null;
+  status: WhatsAppMessageStatus;
+  error_code: string | null;
+  error_message: string | null;
+  sent_by: string | null;
+  created_at: string | null;
+  sent_at: string | null;
+  delivered_at: string | null;
+  read_at: string | null;
+  failed_at: string | null;
+}
+
+export interface WhatsAppInboxAbilities {
+  reply: boolean;
+  view_all: boolean;
+}
+
+export interface WhatsAppConversationList {
+  data: WhatsAppConversation[];
+  meta: {
+    abilities: WhatsAppInboxAbilities;
+    numbers: WhatsAppInboxNumber[];
+    total: number;
+  };
+}
+
+export interface WhatsAppThread {
+  data: WhatsAppConversation & {
+    messages: WhatsAppMessage[];
+    has_more: boolean;
+  };
+  meta: { abilities: WhatsAppInboxAbilities };
+}
