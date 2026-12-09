@@ -117,7 +117,8 @@ export interface WhatsAppConversation {
   name: string | null;
   phone: string | null;
   contact_id: string | null;
-  status: "open" | "pending" | "resolved" | "closed";
+  status: "open" | "pending" | "closed";
+  assignee: { id: string; name: string } | null;
   number: {
     id: number;
     display_phone_number: string;
@@ -168,6 +169,41 @@ export interface WhatsAppMessage {
 export interface WhatsAppInboxAbilities {
   reply: boolean;
   view_all: boolean;
+  assign?: boolean;
+}
+
+export interface WhatsAppInboxAgent {
+  id: string;
+  name: string;
+  scope: "all" | "assigned";
+}
+
+export interface WhatsAppConversationNote {
+  id: string;
+  body: string;
+  author: { id: string; name: string } | null;
+  created_at: string | null;
+}
+
+export interface WhatsAppCustomerProfile {
+  can_view_contact: boolean;
+  name?: string | null;
+  phone?: string | null;
+  opt_in_status?: string | null;
+  email?: string | null;
+  company?: string | null;
+  address?: string | null;
+  source?: string | null;
+  customer_since?: string | null;
+  last_message_at?: string | null;
+  conversations?: number;
+  leads?: {
+    id: string;
+    name: string | null;
+    status: string | null;
+    value: string | number | null;
+    currency: string | null;
+  }[];
 }
 
 export interface WhatsAppConversationList {
@@ -176,6 +212,10 @@ export interface WhatsAppConversationList {
     abilities: WhatsAppInboxAbilities;
     numbers: WhatsAppInboxNumber[];
     total: number;
+    counts: { open: number; pending: number; closed: number };
+    unread_chats: number;
+    agents: WhatsAppInboxAgent[];
+    realtime: import("@/lib/realtime").RealtimeConfig;
   };
 }
 
@@ -183,6 +223,7 @@ export interface WhatsAppThread {
   data: WhatsAppConversation & {
     messages: WhatsAppMessage[];
     has_more: boolean;
+    profile: WhatsAppCustomerProfile | null;
   };
   meta: { abilities: WhatsAppInboxAbilities };
 }

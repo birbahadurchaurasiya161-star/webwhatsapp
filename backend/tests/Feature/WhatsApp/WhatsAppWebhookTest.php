@@ -5,6 +5,7 @@ use App\Enums\MessageStatus;
 use App\Enums\WebhookEventStatus;
 use App\Enums\WhatsappAccountStatus;
 use App\Enums\WhatsappNumberStatus;
+use App\Events\InboxUpdated;
 use App\Jobs\ProcessWhatsAppWebhook;
 use App\Models\Contact;
 use App\Models\Conversation;
@@ -20,6 +21,7 @@ use App\Services\WhatsApp\WhatsAppWebhookProcessor;
 use App\Support\Tenancy\CurrentTenant;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 
@@ -106,6 +108,7 @@ it('acknowledges fast and hands the work to a queue job', function () {
 });
 
 it('saves an incoming message with contact and conversation in the right workspace', function () {
+    Event::fake([InboxUpdated::class]);
     waHook($this, waInbound('wamid.HBg1'))->assertOk();
 
     $message = Message::withoutTenantScope()->sole();
@@ -126,6 +129,11 @@ it('saves an incoming message with contact and conversation in the right workspa
     expect($event->status)->toBe(WebhookEventStatus::Processed)->and($event->tenant_id)->toBe($this->shop->id)
         ->and(json_encode($event->payload))->not->toContain('2BHK')            // raw text payload से हटा
         ->and($event->payload['result'])->toBe(['message' => 1]);
+
+    // Real-time: inbox screens को सिर्फ़ ids (message text नहीं)
+    Event::assertDispatched(InboxUpdated::class, fn (InboxUpdated $e) => $e->type === 'message.received'
+        && $e->conversationId === $conversation->ulid && $e->messageId === $message->id
+        && ! str_contains((string) json_encode($e->broadcastWith()), '2BHK'));
 });
 
 it('handles duplicate deliveries idempotently', function () {
@@ -202,6 +210,7 @@ it('updates sent, delivered, read and failed statuses without going backwards', 
     $conversation = Conversation::withoutTenantScope()->create(['tenant_id' => $this->shop->id, 'contact_id' => Contact::withoutTenantScope()->create(['tenant_id' => $this->shop->id, 'phone' => '+919876543210'])->id, 'whatsapp_number_id' => $this->number->id]);
     $out = fn (string $wamid) => Message::withoutTenantScope()->create(['tenant_id' => $this->shop->id, 'conversation_id' => $conversation->id, 'contact_id' => $conversation->contact_id, 'whatsapp_number_id' => $this->number->id, 'direction' => 'outbound', 'type' => 'text', 'body' => 'Hello', 'wa_message_id' => $wamid, 'status' => 'queued']);
 
+    Event::fake([InboxUpdated::class]);
     $m = $out('wamid.OUT1');
     waHook($this, waStatus('wamid.OUT1', 'sent', 1765000100, ['pricing' => ['billable' => true, 'category' => 'utility', 'pricing_model' => 'PMP']]));
     waHook($this, waStatus('wamid.OUT1', 'read', 1765000300));          // read पहले
@@ -213,6 +222,7 @@ it('updates sent, delivered, read and failed statuses without going backwards', 
         ->and($m->sent_at->timestamp)->toBe(1765000100)->and($m->delivered_at->timestamp)->toBe(1765000200)->and($m->read_at->timestamp)->toBe(1765000300)
         ->and($m->pricing_category->value)->toBe('utility')->and($m->billable)->toBeTrue()
         ->and(MessageStatusEvent::withoutTenantScope()->where('wa_message_id', 'wamid.OUT1')->count())->toBe(3);
+    Event::assertDispatchedTimes(InboxUpdated::class, 3);   // duplicate पर नहीं
 
     $f = $out('wamid.OUT2');
     waHook($this, waStatus('wamid.OUT2', 'failed', 1765000150, ['errors' => [['code' => 131026, 'title' => 'Message undeliverable', 'error_data' => ['details' => 'Receiver is incapable of receiving this message']]]]));

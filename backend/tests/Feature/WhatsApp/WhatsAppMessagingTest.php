@@ -263,7 +263,7 @@ it('lists conversations per number and respects inbox visibility', function () {
     $this->actingAs($this->other, 'web')->getJson("/api/v1/whatsapp/conversations/{$this->conv->ulid}")->assertNotFound();
     waSend($this, ['text' => 'Hi'])->assertNotFound();
 
-    // Resolve / reopen
+    // पुराना 'resolved' अब 'closed'
     freshBrowser();
-    $this->actingAs($this->owner, 'web')->patchJson("/api/v1/whatsapp/conversations/{$this->conv->ulid}", ['status' => 'resolved'])->assertOk()->assertJsonPath('data.status', 'resolved');
+    $this->actingAs($this->owner, 'web')->patchJson("/api/v1/whatsapp/conversations/{$this->conv->ulid}", ['status' => 'resolved'])->assertOk()->assertJsonPath('data.status', 'closed');
 });

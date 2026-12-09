@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "axios": "^1.22.0",
+    "laravel-echo": "^2.6.3",
+    "pusher-js": "^8.6.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.3"

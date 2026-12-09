@@ -16,6 +16,8 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    // Reverb channel auth: /api/v1/broadcasting/auth — SPA session (Sanctum) + CSRF
+    ->withBroadcasting(__DIR__.'/../routes/channels.php', ['prefix' => 'api/v1', 'middleware' => ['api', 'auth:sanctum', 'throttle:120,1']])
     ->withMiddleware(function (Middleware $middleware): void {
         // Sanctum SPA login: React app (SANCTUM_STATEFUL_DOMAINS) से आने वाली API requests
         // को session cookie + CSRF सुरक्षा मिलती है। Mobile/3rd-party clients token से चलेंगे।

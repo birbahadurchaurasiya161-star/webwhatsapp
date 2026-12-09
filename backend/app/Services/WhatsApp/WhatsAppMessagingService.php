@@ -18,6 +18,7 @@ use App\Models\WhatsappNumber;
 use App\Models\WhatsappTemplate;
 use App\Services\WhatsApp\Data\MediaFile;
 use App\Services\WhatsApp\Data\OutboundMessage;
+use App\Support\Inbox\InboxBroadcaster;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -217,6 +218,7 @@ class WhatsAppMessagingService
         // Meta ने request ली — यह "sent" नहीं है; sent / delivered / read webhook से आएँगे
         $message->forceFill(['wa_message_id' => $result->providerMessageId, 'status' => MessageStatus::Accepted, 'error_code' => null, 'error_message' => null])->save();
         $this->statuses->applyRecordedStatuses($message);
+        $this->broadcast($message, 'message.status');
     }
 
     public function markFailed(Message $message, ?string $code, string $reason, ?WhatsAppProviderException $e = null): void
@@ -227,6 +229,7 @@ class WhatsAppMessagingService
             'error_code' => $code ? mb_substr($code, 0, 20) : null,
             'error_message' => mb_strimwidth($reason, 0, 500),
         ])->save();
+        $this->broadcast($message, 'message.status');
 
         // Token रद्द → account "Needs reconnect" + email (एक बार)
         if ($e?->needsReconnect() && ($account = $message->whatsappNumber()->withTrashed()->first()?->account)) {
@@ -304,15 +307,23 @@ class WhatsAppMessagingService
                 'last_message_preview' => mb_strimwidth($message->body ?? '['.$message->type->value.']', 0, 250, '…'),
                 'first_response_at' => $conversation->first_response_at ?? now(),
                 'unread_count' => 0,
-                'status' => $conversation->status === ConversationStatus::Closed ? ConversationStatus::Open : $conversation->status,
+                'status' => in_array($conversation->status, [ConversationStatus::Closed, ConversationStatus::Resolved], true) ? ConversationStatus::Open : $conversation->status,
             ])->save();
 
             return $message;
         });
 
         SendWhatsAppMessage::dispatch($message->tenant_id, $message->id);
+        $this->broadcast($message, 'message.sent');
 
         return $message;
+    }
+
+    private function broadcast(Message $message, string $type): void
+    {
+        if ($conversation = Conversation::query()->find($message->conversation_id)) {
+            app(InboxBroadcaster::class)->conversation($conversation, $type, $message->id);
+        }
     }
 
     private function safeFilename(string $name, string $ext): string

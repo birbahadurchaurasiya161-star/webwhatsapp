@@ -2,6 +2,7 @@ import { api, ensureCsrfCookie } from "@/lib/api";
 import type {
   WhatsAppConversation,
   WhatsAppConversationList,
+  WhatsAppConversationNote,
   WhatsAppMessage,
   WhatsAppThread,
 } from "@/types/whatsapp";
@@ -12,6 +13,8 @@ export const whatsappInboxService = {
     number?: number;
     status?: string;
     search?: string;
+    assigned?: string;
+    unread?: 1;
   }): Promise<WhatsAppConversationList> {
     const { data } = await api.get<WhatsAppConversationList>(
       "/whatsapp/conversations",
@@ -47,7 +50,7 @@ export const whatsappInboxService = {
 
   async update(
     id: string,
-    status: "open" | "resolved",
+    status: "open" | "pending" | "closed",
   ): Promise<WhatsAppConversation> {
     await ensureCsrfCookie();
     const { data } = await api.patch<{ data: WhatsAppConversation }>(
@@ -55,5 +58,38 @@ export const whatsappInboxService = {
       { status },
     );
     return data.data;
+  },
+  /** Agent assignment — userId = member ulid, null = unassign */
+  async assign(
+    id: string,
+    userId: string | null,
+  ): Promise<WhatsAppConversation> {
+    await ensureCsrfCookie();
+    const { data } = await api.patch<{ data: WhatsAppConversation }>(
+      `/whatsapp/conversations/${id}/assignment`,
+      { user_id: userId },
+    );
+    return data.data;
+  },
+
+  async notes(id: string): Promise<WhatsAppConversationNote[]> {
+    const { data } = await api.get<{ data: WhatsAppConversationNote[] }>(
+      `/whatsapp/conversations/${id}/notes`,
+    );
+    return data.data;
+  },
+
+  async addNote(id: string, body: string): Promise<WhatsAppConversationNote> {
+    await ensureCsrfCookie();
+    const { data } = await api.post<{ data: WhatsAppConversationNote }>(
+      `/whatsapp/conversations/${id}/notes`,
+      { body },
+    );
+    return data.data;
+  },
+
+  async deleteNote(id: string, noteId: string): Promise<void> {
+    await ensureCsrfCookie();
+    await api.delete(`/whatsapp/conversations/${id}/notes/${noteId}`);
   },
 };

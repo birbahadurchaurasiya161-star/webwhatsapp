@@ -248,6 +248,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('/conversations', [WhatsAppInboxController::class, 'index'])->name('conversations.index');
                 Route::post('/conversations', [WhatsAppInboxController::class, 'start'])->middleware('throttle:30,1')->name('conversations.start');
                 Route::post('/conversations/{conversation}/template', [WhatsAppInboxController::class, 'sendTemplate'])->middleware('throttle:60,1')->name('conversations.template');
+                Route::patch('/conversations/{conversation}/assignment', [WhatsAppInboxController::class, 'assign'])->name('conversations.assign');
+                Route::get('/conversations/{conversation}/notes', [WhatsAppInboxController::class, 'notes'])->name('conversations.notes');
+                Route::post('/conversations/{conversation}/notes', [WhatsAppInboxController::class, 'addNote'])->middleware('throttle:60,1')->name('conversations.notes.store');
+                Route::delete('/conversations/{conversation}/notes/{note}', [WhatsAppInboxController::class, 'deleteNote'])->name('conversations.notes.destroy');
                 Route::get('/conversations/{conversation}', [WhatsAppInboxController::class, 'show'])->name('conversations.show');
                 Route::patch('/conversations/{conversation}', [WhatsAppInboxController::class, 'update'])->name('conversations.update');
                 Route::post('/conversations/{conversation}/messages', [WhatsAppInboxController::class, 'send'])->middleware('throttle:60,1')->name('conversations.send');

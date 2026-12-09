@@ -61,6 +61,12 @@ class Conversation extends Model
         return $this->belongsTo(Team::class);
     }
 
+    /** @return HasMany<ConversationNote, $this> */
+    public function notes(): HasMany
+    {
+        return $this->hasMany(ConversationNote::class);
+    }
+
     /** @return HasMany<Message, $this> */
     public function messages(): HasMany
     {

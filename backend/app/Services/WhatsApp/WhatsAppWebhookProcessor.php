@@ -24,6 +24,7 @@ use App\Services\WhatsApp\Events\NumberUpdated;
 use App\Services\WhatsApp\Events\StatusUpdate;
 use App\Services\WhatsApp\Events\TemplateStatusChanged;
 use App\Services\WhatsApp\Events\WebhookEvent;
+use App\Support\Inbox\InboxBroadcaster;
 use App\Support\PhoneNumber;
 use App\Support\Tenancy\CurrentTenant;
 use Carbon\Carbon;
@@ -123,6 +124,8 @@ class WhatsAppWebhookProcessor
                 if ($contact->last_message_at === null || $at->gt($contact->last_message_at)) {
                     $contact->forceFill(['last_message_at' => $at])->save();
                 }
+
+                app(InboxBroadcaster::class)->conversation($conversation, 'message.received', $message->id);
             });
         } catch (UniqueConstraintViolationException) {
             return 'duplicate';   // दो workers ने एक साथ वही message उठाया
@@ -238,6 +241,7 @@ class WhatsAppWebhookProcessor
 
         $this->applyToMessage($message, $next, $e->timestamp->toMutable(), $e->errorCode, $e->errorTitle, $e->errorDetails, $e->pricing);
         $message->save();
+        $this->broadcastMessage($message);
 
         return 'status';
     }
@@ -264,7 +268,15 @@ class WhatsAppWebhookProcessor
                 }
             }
             $message->save();
+            $this->broadcastMessage($message);
         });
+    }
+
+    private function broadcastMessage(Message $message): void
+    {
+        if ($conversation = Conversation::query()->find($message->conversation_id)) {
+            app(InboxBroadcaster::class)->conversation($conversation, 'message.status', $message->id);
+        }
     }
 
     /** @param  array<string, mixed>|null  $pricing */

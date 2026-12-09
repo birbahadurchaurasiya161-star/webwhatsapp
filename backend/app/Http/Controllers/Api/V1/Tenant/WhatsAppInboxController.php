@@ -5,15 +5,24 @@ namespace App\Http\Controllers\Api\V1\Tenant;
 use App\Enums\ConversationStatus;
 use App\Enums\MessageDirection;
 use App\Enums\MessageType;
+use App\Enums\TenantUserStatus;
+use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Agent;
 use App\Models\Contact;
 use App\Models\Conversation;
+use App\Models\ConversationNote;
+use App\Models\Lead;
 use App\Models\Message;
+use App\Models\TenantUser;
 use App\Models\User;
 use App\Models\WhatsappNumber;
 use App\Models\WhatsappTemplate;
 use App\Services\WhatsApp\WhatsAppMessagingService;
+use App\Support\Audit;
+use App\Support\Inbox\InboxBroadcaster;
+use App\Support\Inbox\InboxChannels;
+use App\Support\Tenancy\CurrentTenant;
 use App\Support\Tenancy\TenantPermissions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -38,6 +47,7 @@ class WhatsAppInboxController extends Controller
 {
     public function __construct(
         private readonly WhatsAppMessagingService $messaging,
+        private readonly InboxBroadcaster $broadcaster,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -48,20 +58,31 @@ class WhatsAppInboxController extends Controller
         $filters = $request->validate([
             'number' => ['nullable', 'integer'],
             'status' => ['nullable', 'in:open,pending,resolved,closed'],
+            'assigned' => ['nullable', 'string', 'max:30'],   // me | unassigned | {user ulid}
+            'unread' => ['nullable', 'boolean'],
             'search' => ['nullable', 'string', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1'],
         ]);
 
-        $page = $this->visible($user)
-            ->with(['contact:id,ulid,name,phone,opt_in_status', 'whatsappNumber' => fn ($q) => $q->withTrashed()->select('id', 'display_phone_number', 'verified_name', 'deleted_at')])
+        $base = fn () => $this->visible($user)
             ->when($filters['number'] ?? null, fn ($q, $id) => $q->where('whatsapp_number_id', $id))
-            ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
+            ->when($filters['assigned'] ?? null, fn ($q, $a) => $this->filterAssigned($q, $a, $user))
             ->when($filters['search'] ?? null, function ($q, $s) {
                 $like = '%'.addcslashes($s, '%_\\').'%';
-                $q->whereHas('contact', fn ($c) => $c->where('name', 'like', $like)->orWhere('phone', 'like', $like));
-            })
+                $q->whereHas('contact', fn ($c) => $c->where('name', 'like', $like)->orWhere('phone', 'like', $like)->orWhere('email', 'like', $like));
+            });
+
+        $page = $base()
+            ->with(['contact:id,ulid,name,phone,opt_in_status', 'assignedAgent:id,user_id,display_name', 'assignedAgent.user:id,ulid,name', 'whatsappNumber' => fn ($q) => $q->withTrashed()->select('id', 'display_phone_number', 'verified_name', 'deleted_at')])
+            ->when($filters['status'] ?? null, fn ($q, $s) => $q->whereIn('status', $this->statusValues($s)))
+            ->when($request->boolean('unread'), fn ($q) => $q->where('unread_count', '>', 0))
             ->orderByDesc('last_message_at')
             ->orderByDesc('id')
             ->paginate(30);
+
+        // Tabs के counts — उन्हीं filters (number / assigned / search) पर, status छोड़कर
+        $byStatus = $base()->toBase()->selectRaw('status, count(*) as total, sum(case when unread_count > 0 then 1 else 0 end) as unread_chats')->groupBy('status')->get();
+        $count = fn (string $s) => (int) $byStatus->whereIn('status', $this->statusValues($s))->sum('total');
 
         return response()->json([
             'data' => collect($page->items())->map(fn (Conversation $c) => $this->summary($c))->values(),
@@ -70,6 +91,10 @@ class WhatsAppInboxController extends Controller
                 'last_page' => $page->lastPage(),
                 'total' => $page->total(),
                 'abilities' => $this->abilities($user),
+                'counts' => ['open' => $count('open'), 'pending' => $count('pending'), 'closed' => $count('closed')],
+                'unread_chats' => (int) $byStatus->sum('unread_chats'),
+                'agents' => $this->permissions()->hasAny($user, 'inbox.assign', 'inbox.view_all') ? $this->assignableMembers() : [],
+                'realtime' => $this->realtime($user),
                 'numbers' => WhatsappNumber::query()->orderByDesc('is_default')->orderBy('id')->get()->map(fn (WhatsappNumber $n) => [
                     'id' => $n->id,
                     'display_phone_number' => $n->display_phone_number,
@@ -98,11 +123,13 @@ class WhatsAppInboxController extends Controller
 
         if (! $before && $conv->unread_count > 0) {
             $conv->forceFill(['unread_count' => 0])->save();
+            $this->broadcaster->conversation($conv, 'conversation.read');
         }
 
         return response()->json([
             'data' => [
-                ...$this->summary($conv),
+                ...$this->summary($conv->loadMissing(['assignedAgent.user:id,ulid,name'])),
+                'profile' => $before ? null : $this->profile($conv, $request->user()),
                 'messages' => $messages->map(fn (Message $m) => $this->message($m)),
                 'has_more' => $messages->count() === 50,
             ],
@@ -170,6 +197,7 @@ class WhatsAppInboxController extends Controller
         $message = $this->messaging->startWithTemplate($contact, $number, $user, $template, $values, $request->file('header_file'));
         if ($agentId) {
             Conversation::query()->whereKey($message->conversation_id)->whereNull('assigned_agent_id')->update(['assigned_agent_id' => $agentId]);
+            $this->broadcaster->conversation(Conversation::query()->findOrFail($message->conversation_id), 'conversation.assigned');
         }
 
         return response()->json(['message' => 'Template is being sent.', 'conversation_id' => $message->conversation->ulid, 'data' => $this->message($message->load('sender:id,name'))], 201);
@@ -197,14 +225,86 @@ class WhatsAppInboxController extends Controller
     {
         $conv = $this->find($conversation);
         abort_unless($this->permissions()->has($request->user(), 'inbox.reply'), 403, 'You do not have permission to update conversations.');
-        $data = $request->validate(['status' => ['required', 'in:open,resolved']]);
+        $data = $request->validate(['status' => ['required', 'in:open,pending,closed,resolved']]);
+        $status = $data['status'] === 'resolved' ? ConversationStatus::Closed : ConversationStatus::from($data['status']);
 
         $conv->forceFill([
-            'status' => ConversationStatus::from($data['status']),
-            'resolved_at' => $data['status'] === 'resolved' ? now() : null,
+            'status' => $status,
+            'resolved_at' => $status === ConversationStatus::Closed ? now() : null,
         ])->save();
+        $this->broadcaster->conversation($conv, 'conversation.updated');
 
-        return response()->json(['message' => $data['status'] === 'resolved' ? 'Conversation resolved.' : 'Conversation reopened.', 'data' => $this->summary($conv)]);
+        return response()->json([
+            'message' => match ($status) {
+                ConversationStatus::Closed => 'Conversation closed.',
+                ConversationStatus::Pending => 'Conversation marked as pending.',
+                default => 'Conversation reopened.',
+            },
+            'data' => $this->summary($conv->load('assignedAgent.user:id,ulid,name')),
+        ]);
+    }
+
+    /** Agent assignment (inbox.assign)। user_id = member का ulid, या null = unassign */
+    public function assign(Request $request, string $conversation): JsonResponse
+    {
+        $conv = $this->find($conversation);
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($this->permissions()->has($user, 'inbox.assign'), 403, 'You do not have permission to assign conversations.');
+        $data = $request->validate(['user_id' => ['nullable', 'string', 'max:30']]);
+
+        $previous = $conv->assigned_agent_id;
+        $agent = null;
+        if ($data['user_id'] ?? null) {
+            $member = collect($this->assignableMembers())->firstWhere('id', $data['user_id'])
+                ?? throw ValidationException::withMessages(['user_id' => 'Choose an active team member who can use the inbox.']);
+            $memberId = User::query()->where('ulid', $member['id'])->value('id');
+            // पहली बार assign हो रहे member का agent profile (उसी workspace में)
+            $agent = Agent::query()->firstOrCreate(
+                ['user_id' => $memberId],
+                ['tenant_id' => $conv->tenant_id, 'display_name' => $member['name'], 'availability' => 'offline', 'is_active' => true],
+            );
+        }
+
+        $conv->forceFill(['assigned_agent_id' => $agent?->id])->save();
+        Audit::record($request, 'inbox.conversation.assigned', $conv, $conv->tenant_id, ['agent_id' => $previous], ['agent_id' => $agent?->id]);
+        $this->broadcaster->conversation($conv, 'conversation.assigned', null, [$previous]);
+
+        return response()->json([
+            'message' => $agent ? "Assigned to {$agent->display_name}." : 'Conversation unassigned.',
+            'data' => $this->summary($conv->load('assignedAgent.user:id,ulid,name')),
+        ]);
+    }
+
+    /** Internal notes — सिर्फ़ team को, customer को कभी नहीं */
+    public function notes(string $conversation): JsonResponse
+    {
+        $conv = $this->find($conversation);
+
+        return response()->json(['data' => $conv->notes()->with('author:id,ulid,name')->latest('id')->limit(100)->get()->map(fn (ConversationNote $n) => $this->note($n))]);
+    }
+
+    public function addNote(Request $request, string $conversation): JsonResponse
+    {
+        $conv = $this->find($conversation);
+        $data = $request->validate(['body' => ['required', 'string', 'max:2000']]);
+
+        $note = $conv->notes()->create(['tenant_id' => $conv->tenant_id, 'user_id' => $request->user()->getKey(), 'body' => trim($data['body'])]);
+        $this->broadcaster->conversation($conv, 'note.added');
+
+        return response()->json(['message' => 'Note added. Only your team can see it.', 'data' => $this->note($note->load('author:id,ulid,name'))], 201);
+    }
+
+    public function deleteNote(Request $request, string $conversation, string $note): JsonResponse
+    {
+        $conv = $this->find($conversation);
+        $model = $conv->notes()->where('ulid', $note)->firstOrFail();
+        abort_unless($model->user_id === $request->user()->getKey() || $this->permissions()->has($request->user(), 'inbox.assign'), 403, 'Only the author or a team lead can delete this note.');
+
+        $model->delete();
+        $this->broadcaster->conversation($conv, 'note.deleted');
+
+        return response()->json(['message' => 'Note deleted.']);
     }
 
     public function media(int $message): StreamedResponse
@@ -264,7 +364,8 @@ class WhatsAppInboxController extends Controller
             'name' => $c->contact?->name ?: $c->contact?->phone,
             'phone' => $c->contact?->phone,
             'contact_id' => $c->contact?->ulid,
-            'status' => $c->status?->value,
+            'status' => $c->status === ConversationStatus::Resolved ? 'closed' : $c->status?->value,
+            'assignee' => $c->assignedAgent?->user ? ['id' => $c->assignedAgent->user->ulid, 'name' => $c->assignedAgent->user->name] : null,
             'number' => $c->whatsappNumber ? [
                 'id' => $c->whatsappNumber->id,
                 'display_phone_number' => $c->whatsappNumber->display_phone_number,
@@ -326,6 +427,118 @@ class WhatsAppInboxController extends Controller
         return [
             'reply' => $this->permissions()->has($user, 'inbox.reply'),
             'view_all' => $this->permissions()->has($user, 'inbox.view_all'),
+            'assign' => $this->permissions()->has($user, 'inbox.assign'),
+        ];
+    }
+
+    /** "closed" tab में पुराने "resolved" भी */
+    /** @return list<string> */
+    private function statusValues(string $status): array
+    {
+        return in_array($status, ['closed', 'resolved'], true) ? ['closed', 'resolved'] : [$status];
+    }
+
+    /** @param  Builder<Conversation>  $q */
+    private function filterAssigned(Builder $q, string $assigned, User $user): void
+    {
+        match ($assigned) {
+            'me' => $q->whereIn('assigned_agent_id', Agent::query()->where('user_id', $user->getKey())->select('id')),
+            'unassigned' => $q->whereNull('assigned_agent_id'),
+            default => $q->whereIn('assigned_agent_id', Agent::query()->whereIn('user_id', User::query()->where('ulid', $assigned)->select('id'))->select('id')),
+        };
+    }
+
+    /**
+     * Assign किए जा सकने वाले: इस workspace के active members जिनके पास inbox देखने की permission है।
+     *
+     * @return list<array{id: string, name: string, scope: string}>
+     */
+    private function assignableMembers(): array
+    {
+        $tenantId = app(CurrentTenant::class)->id();
+
+        return TenantUser::query()
+            ->where('tenant_id', $tenantId)
+            ->where('status', TenantUserStatus::Active)
+            ->with(['user:id,ulid,name,status', 'role.permissions:id,name'])
+            ->get()
+            ->filter(fn (TenantUser $m) => $m->user && $m->user->status === UserStatus::Active)
+            ->map(function (TenantUser $m) {
+                $perms = $m->role?->permissions->pluck('name') ?? collect();
+
+                return $perms->contains('inbox.view_all') || $perms->contains('inbox.view_assigned')
+                    ? ['id' => $m->user->ulid, 'name' => $m->user->name, 'scope' => $perms->contains('inbox.view_all') ? 'all' : 'assigned']
+                    : null;
+            })
+            ->filter()
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->all();
+    }
+
+    /** Browser को किन private channels पर सुनना है (permission के हिसाब से) */
+    /** @return array<string, mixed> */
+    private function realtime(User $user): array
+    {
+        $tenantUlid = (string) app(CurrentTenant::class)->get()?->ulid;
+        $reverb = config('broadcasting.connections.reverb');
+
+        return [
+            'enabled' => config('broadcasting.default') === 'reverb' && filled($reverb['key'] ?? null),
+            'channels' => $this->permissions()->has($user, 'inbox.view_all')
+                ? [InboxChannels::all($tenantUlid)]
+                : [InboxChannels::user($tenantUlid, $user->ulid)],
+            // Public app key (secret नहीं) — browser WebSocket connection के लिए
+            'key' => $reverb['key'] ?? null,
+            'host' => $reverb['options']['host'] ?? null,
+            'port' => (int) ($reverb['options']['port'] ?? 443),
+            'scheme' => $reverb['options']['scheme'] ?? 'https',
+        ];
+    }
+
+    /** Customer profile side panel — जितना user की permission अनुमति दे */
+    /** @return array<string, mixed> */
+    private function profile(Conversation $conv, User $user): array
+    {
+        $contact = Contact::query()->find($conv->contact_id);
+        if (! $contact) {
+            return ['can_view_contact' => false];
+        }
+        $canView = Gate::forUser($user)->allows('view', $contact);
+        $leads = $canView
+            ? Lead::query()->where('contact_id', $contact->id)->latest('id')->limit(5)->get()->filter(fn (Lead $l) => Gate::forUser($user)->allows('view', $l))
+            : collect();
+
+        return [
+            'can_view_contact' => $canView,
+            'name' => $contact->name,
+            'phone' => $contact->phone,
+            'opt_in_status' => $contact->opt_in_status?->value,
+            'email' => $canView ? $contact->email : null,
+            'company' => $canView ? $contact->company : null,
+            'address' => $canView ? $contact->address : null,
+            'source' => $canView ? $contact->source : null,
+            'customer_since' => $canView ? $contact->created_at?->toIso8601String() : null,
+            'last_message_at' => $contact->last_message_at?->toIso8601String(),
+            'conversations' => Conversation::query()->where('contact_id', $contact->id)->count(),
+            'leads' => $leads->map(fn (Lead $l) => [
+                'id' => $l->ulid,
+                'name' => $l->name,
+                'status' => $l->status?->value ?? $l->status,
+                'value' => $l->value,
+                'currency' => $l->currency,
+            ])->values(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function note(ConversationNote $n): array
+    {
+        return [
+            'id' => $n->ulid,
+            'body' => $n->body,
+            'author' => $n->author ? ['id' => $n->author->ulid, 'name' => $n->author->name] : null,
+            'created_at' => $n->created_at?->toIso8601String(),
         ];
     }
 }
