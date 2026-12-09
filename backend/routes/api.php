@@ -30,6 +30,7 @@ use App\Http\Controllers\Api\V1\Tenant\IntegrationController;
 use App\Http\Controllers\Api\V1\Tenant\LeadController;
 use App\Http\Controllers\Api\V1\Tenant\LeadNoteController;
 use App\Http\Controllers\Api\V1\Tenant\LeadSourceController;
+use App\Http\Controllers\Api\V1\Tenant\MarketingReportController;
 use App\Http\Controllers\Api\V1\Tenant\RoleController;
 use App\Http\Controllers\Api\V1\Tenant\TaskController;
 use App\Http\Controllers\Api\V1\Tenant\TeamController;
@@ -169,6 +170,13 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::get('/dashboard', TenantDashboardController::class)
                 ->middleware('throttle:60,1')
                 ->name('dashboard');
+
+            // Marketing campaign analytics (reports.view) — Facebook / Instagram / YouTube / UTM, CSV + PDF export
+            Route::prefix('reports/marketing')->name('reports.marketing.')->group(function () {
+                Route::get('/', [MarketingReportController::class, 'show'])->middleware('throttle:60,1')->name('show');
+                Route::get('/campaign-leads', [MarketingReportController::class, 'campaignLeads'])->middleware('throttle:60,1')->name('campaign-leads');
+                Route::get('/export', [MarketingReportController::class, 'export'])->middleware('throttle:10,1')->name('export');
+            });
 
             // export/import पहले — वरना "export" को {contact} ID समझ लिया जाता
             Route::get('/contacts/export', [ContactController::class, 'export'])

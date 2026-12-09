@@ -22,7 +22,6 @@ import { RegisterPage } from '@/pages/auth/RegisterPage'
 import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage'
 import {
   CardIcon,
-  ChartIcon,
 } from '@/components/icons'
 import { DashboardLayout } from '@/layouts/DashboardLayout'
 import { ComingSoonPage } from '@/pages/app/ComingSoonPage'
@@ -40,6 +39,7 @@ import { InstagramInboxPage } from '@/pages/app/InstagramInboxPage'
 import { WhatsAppInboxPage } from '@/pages/app/WhatsAppInboxPage'
 import { WhatsAppTemplatesPage } from '@/pages/app/WhatsAppTemplatesPage'
 import { AutomationsPage } from '@/pages/app/AutomationsPage'
+import { ReportsPage } from '@/pages/app/ReportsPage'
 import { CampaignsPage } from '@/pages/app/CampaignsPage'
 import { CampaignEditorPage } from '@/pages/app/CampaignEditorPage'
 import { CampaignDetailPage } from '@/pages/app/CampaignDetailPage'
@@ -59,7 +59,6 @@ import { StatusPage } from '@/pages/StatusPage'
  */
 /** Sidebar modules जो अगले steps में बनेंगे (अभी साफ़ "coming soon", कोई नकली data नहीं) */
 const COMING_SOON = [
-  { path: 'reports', title: 'Reports', icon: ChartIcon, description: 'Detailed reports on campaigns, conversations and team performance.' },
   { path: 'billing', title: 'Billing', icon: CardIcon, description: 'See your plan, usage and invoices, and upgrade when you are ready.' },
 ]
 
@@ -147,6 +146,7 @@ export const router = createBrowserRouter([
       { path: 'inbox', element: <WhatsAppInboxPage /> },
       { path: 'templates', element: <WhatsAppTemplatesPage /> },
       { path: 'automation', element: <AutomationsPage /> },
+      { path: 'reports', element: <ReportsPage /> },
       { path: 'campaigns', element: <CampaignsPage /> },
       { path: 'campaigns/new', element: <CampaignEditorPage /> },
       { path: 'campaigns/:id', element: <CampaignDetailPage /> },
