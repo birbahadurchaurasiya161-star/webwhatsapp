@@ -19,6 +19,7 @@ Business users (owner, agent…) इसमें **नहीं** घुस स�
 - Admin login पर **remember me कभी नहीं** (भेजा भी जाए तो अनदेखा)।
 - **Idle timeout:** `ADMIN_IDLE_TIMEOUT_MINUTES` (default 30) मिनट कुछ न करने पर admin session ख़त्म → 401 `reason: idle_timeout` → login page पर "session expired"। `0` = बंद।
 - **IP allowlist (optional):** `ADMIN_ALLOWED_IPS=203.0.113.5,10.0.0.0/8` → बाकी IPs से admin login और हर admin API पर 403 (login पर password जाँचा भी नहीं जाता; audit `admin.login_blocked_ip`)। खाली = कहीं से भी।
+- **Two-factor sign-in (Step 37):** Admin → **Security** पर authenticator app (TOTP, RFC 6238 — 6 digits, 30 s) से 2FA। Login दो कदम में: password → `{"two_factor": true}` → `POST /api/v1/admin/auth/two-factor` (`code` या `recovery_code`)। Password के बाद 5 मिनट / 5 गलत codes तक ही; उसी code को दोबारा इस्तेमाल नहीं कर सकते। 8 recovery codes (हर code एक बार; secret और codes encrypted)। `ADMIN_REQUIRE_2FA` — खाली = production में ज़रूरी; ज़रूरी हो और set न हो तो सिर्फ़ Security page खुलता है (API: 403 `reason: two_factor_setup_required`)। Audit: `admin.two_factor.enabled / disabled / failed / recovery_codes_regenerated`, `admin.login` में `two_factor` method।
 - Business user admin login करे → वही message `These credentials do not match our records.` मिलता है (कौन admin है, यह पता नहीं चलता)। Audit log में `admin.login_denied` दर्ज होता है।
 - 5 गलत कोशिशें → 60 सेकंड lock (normal login वाली ही सुरक्षा)।
 - `is_super_admin` किसी form/API से सेट नहीं हो सकता, क्योंकि यह `User::$fillable` में नहीं है। नया admin बनाने के लिए server पर यह command चलाएँ:
@@ -180,9 +181,7 @@ php artisan test
 
 ## आगे के लिए सुझाव (अभी नहीं बना)
 
-- Super admin के लिए **2FA** (columns पहले से `users` table में हैं) — अभी idle timeout + optional IP allowlist है
 - "Login as business" (impersonation): `audit_logs.impersonator_id` column तैयार है
-- Payment gateway से असली billing (अभी plan change सिर्फ़ record है)
 
 ---
 

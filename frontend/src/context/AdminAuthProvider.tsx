@@ -45,11 +45,24 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (email: string, password: string) => {
       const user = await adminService.login(email, password)
+      if (user !== 'two_factor') setAdmin(user)
+      return user
+    },
+    [setAdmin],
+  )
+
+  const verifyTwoFactor = useCallback(
+    async (input: { code?: string; recovery_code?: string }) => {
+      const user = await adminService.verifyTwoFactor(input)
       setAdmin(user)
       return user
     },
     [setAdmin],
   )
+
+  const refresh = useCallback(async () => {
+    setAdmin(await adminService.me())
+  }, [setAdmin])
 
   const logout = useCallback(async () => {
     try {
@@ -61,8 +74,8 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   }, [setAdmin])
 
   const value = useMemo<AdminAuthContextValue>(
-    () => ({ admin, loading, sessionExpired, login, logout }),
-    [admin, loading, sessionExpired, login, logout],
+    () => ({ admin, loading, sessionExpired, login, verifyTwoFactor, refresh, logout }),
+    [admin, loading, sessionExpired, login, verifyTwoFactor, refresh, logout],
   )
 
   return <AdminAuthContext.Provider value={value}>{children}</AdminAuthContext.Provider>

@@ -5,7 +5,10 @@ export interface AdminAuthContextValue {
   admin: AdminUser | null
   loading: boolean
   sessionExpired: boolean
-  login: (email: string, password: string) => Promise<AdminUser>
+  login: (email: string, password: string) => Promise<AdminUser | 'two_factor'>
+  verifyTwoFactor: (input: { code?: string; recovery_code?: string }) => Promise<AdminUser>
+  /** Security page से 2FA बदलने के बाद */
+  refresh: () => Promise<void>
   logout: () => Promise<void>
 }
 

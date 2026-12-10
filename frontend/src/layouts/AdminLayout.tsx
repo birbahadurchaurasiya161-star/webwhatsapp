@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router'
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import {
   AlertIcon,
   BuildingIcon,
@@ -33,6 +33,7 @@ const NAV = [
   { to: '/admin/library', label: 'Asset library', icon: SparkIcon },
   { to: '/admin/system', label: 'System & logs', icon: AlertIcon },
   { to: '/admin/audit-logs', label: 'Audit logs', icon: ListIcon },
+  { to: '/admin/security', label: 'Security', icon: ShieldIcon },
   { to: '/admin/settings', label: 'Settings', icon: SettingsIcon },
 ]
 
@@ -42,6 +43,7 @@ const NAV = [
 export function AdminLayout() {
   const { admin, logout } = useAdminAuth()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
 
@@ -142,7 +144,12 @@ export function AdminLayout() {
         </header>
 
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
-          <Outlet />
+          {/* 2FA ज़रूरी पर setup नहीं → सिर्फ़ Security page (API भी यही रोकता है) */}
+          {admin?.two_factor_required && !admin.two_factor_enabled && pathname !== '/admin/security' ? (
+            <Navigate to="/admin/security" replace />
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
     </div>

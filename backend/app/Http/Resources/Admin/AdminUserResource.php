@@ -21,6 +21,8 @@ class AdminUserResource extends JsonResource
             'email' => $this->email,
             'is_super_admin' => true,
             'last_login_at' => $this->last_login_at?->toIso8601String(),
+            'two_factor_enabled' => $this->two_factor_confirmed_at !== null,
+            'two_factor_required' => (bool) config('saas.admin_require_2fa'),
         ];
     }
 }

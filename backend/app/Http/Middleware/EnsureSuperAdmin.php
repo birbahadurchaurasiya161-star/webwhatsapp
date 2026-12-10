@@ -58,6 +58,12 @@ class EnsureSuperAdmin
             $request->session()->put(self::ACTIVITY_KEY, now()->getTimestamp());
         }
 
+        // 2FA ज़रूरी पर अभी setup नहीं → सिर्फ़ setup वाले routes
+        if (config('saas.admin_require_2fa') && $user->two_factor_confirmed_at === null
+            && ! $request->routeIs('api.v1.admin.me', 'api.v1.admin.security.*')) {
+            return response()->json(['message' => 'Turn on two-factor sign-in to use the admin panel.', 'reason' => 'two_factor_setup_required'], 403);
+        }
+
         $this->currentTenant->enterPlatformMode();
 
         return $next($request);

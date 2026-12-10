@@ -12,6 +12,7 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Log;
@@ -43,6 +44,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Proxy के पीछे असली client IP / https (config से, ताकि config:cache में भी काम करे)
+        $proxies = trim((string) config('saas.trusted_proxies'));
+        if ($proxies !== '') {
+            TrustProxies::at($proxies === '*' ? '*' : array_map('trim', explode(',', $proxies)));
+        }
+
         // Development में गलतियाँ जल्दी पकड़ना:
         // - relationship बिना eager-load के loop में (N+1 queries) → error
         // - fillable में न होने वाला field भरने की कोशिश → error (चुपचाप ignore नहीं)

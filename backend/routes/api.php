@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\Admin\BillingPaymentController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Api\V1\Admin\PaymentReportController;
 use App\Http\Controllers\Api\V1\Admin\PlanController as AdminPlanController;
+use App\Http\Controllers\Api\V1\Admin\SecurityController;
 use App\Http\Controllers\Api\V1\Admin\SettingController as AdminSettingController;
 use App\Http\Controllers\Api\V1\Admin\SubscriptionController;
 use App\Http\Controllers\Api\V1\Admin\SystemMonitorController;
@@ -407,9 +408,19 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('/auth/login', [AdminAuthController::class, 'login'])
             ->middleware('throttle:login')
             ->name('login');
+        Route::post('/auth/two-factor', [AdminAuthController::class, 'twoFactor'])
+            ->middleware('throttle:10,1')
+            ->name('two-factor');
 
         Route::middleware(['auth:sanctum', 'super.admin', 'throttle:120,1'])->group(function () {
             Route::get('/me', [AdminAuthController::class, 'me'])->name('me');
+
+            // अपना 2FA (2FA ज़रूरी होने पर भी ये routes खुले — setup के लिए)
+            Route::get('/security', [SecurityController::class, 'show'])->name('security.show');
+            Route::post('/security/two-factor', [SecurityController::class, 'start'])->middleware('throttle:10,1')->name('security.two-factor.start');
+            Route::post('/security/two-factor/confirm', [SecurityController::class, 'confirm'])->middleware('throttle:10,1')->name('security.two-factor.confirm');
+            Route::post('/security/two-factor/recovery-codes', [SecurityController::class, 'recoveryCodes'])->middleware('throttle:10,1')->name('security.two-factor.recovery-codes');
+            Route::delete('/security/two-factor', [SecurityController::class, 'disable'])->middleware('throttle:10,1')->name('security.two-factor.disable');
             Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');
 
             Route::get('/tenants', [AdminTenantController::class, 'index'])->name('tenants.index');

@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnforceTenantContext;
 use App\Http\Middleware\EnsurePlanFeature;
 use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetCurrentTenant;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -23,6 +24,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Sanctum SPA login: React app (SANCTUM_STATEFUL_DOMAINS) से आने वाली API requests
         // को session cookie + CSRF सुरक्षा मिलती है। Mobile/3rd-party clients token से चलेंगे।
         $middleware->statefulApi();
+
+        // हर response पर security headers (nosniff, frame deny, CSP, production में HSTS)
+        $middleware->append(SecurityHeaders::class);
 
         // हर API request: tenant context strict (tenant सेट न हो तो tenant data खाली) + अंत में साफ़
         $middleware->api(prepend: [EnforceTenantContext::class]);

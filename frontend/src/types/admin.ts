@@ -11,6 +11,9 @@ export interface AdminUser {
   email: string
   is_super_admin: true
   last_login_at: string | null
+  two_factor_enabled: boolean
+  /** true = 2FA के बिना panel नहीं खुलता (production default) */
+  two_factor_required: boolean
 }
 
 export interface Paginated<T> {

@@ -26,9 +26,16 @@ function clean(params: Query): Query {
 
 /** Super Admin API — सब असली Laravel endpoints (/api/v1/admin/*), कोई fake data नहीं */
 export const adminService = {
-  async login(email: string, password: string): Promise<AdminUser> {
+  /** 2FA चालू हो तो user नहीं, 'two_factor' — फिर verifyTwoFactor */
+  async login(email: string, password: string): Promise<AdminUser | 'two_factor'> {
     await ensureCsrfCookie()
-    const { data } = await api.post<{ user: AdminUser }>('/admin/auth/login', { email, password })
+    const { data } = await api.post<{ user?: AdminUser; two_factor?: boolean }>('/admin/auth/login', { email, password })
+    return data.two_factor ? 'two_factor' : (data.user as AdminUser)
+  },
+
+  async verifyTwoFactor(input: { code?: string; recovery_code?: string }): Promise<AdminUser> {
+    await ensureCsrfCookie()
+    const { data } = await api.post<{ user: AdminUser }>('/admin/auth/two-factor', input)
     return data.user
   },
 

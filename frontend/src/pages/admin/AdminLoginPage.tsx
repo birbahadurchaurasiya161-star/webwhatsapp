@@ -11,7 +11,7 @@ import { inputClass } from '@/lib/formStyles'
  * Business user का सही password भी यहाँ "credentials do not match" ही देता है (server तय करता है)।
  */
 export function AdminLoginPage() {
-  const { login, sessionExpired } = useAdminAuth()
+  const { login, verifyTwoFactor, sessionExpired } = useAdminAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const state = (location.state as { from?: string; expired?: boolean } | null) ?? {}
@@ -21,6 +21,38 @@ export function AdminLoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  // 2FA: password सही → authenticator / recovery code माँगो
+  const [step, setStep] = useState<'password' | 'code'>('password')
+  const [code, setCode] = useState('')
+  const [useRecovery, setUseRecovery] = useState(false)
+
+  const goNext = () => navigate(state.from?.startsWith('/admin') ? state.from : '/admin', { replace: true })
+
+  async function handleCode(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    if (!code.trim()) {
+      setError(useRecovery ? 'Enter one of your recovery codes.' : 'Enter the 6-digit code from your authenticator app.')
+      return
+    }
+    setSubmitting(true)
+    try {
+      await verifyTwoFactor(useRecovery ? { recovery_code: code.trim() } : { code: code.replace(/\s/g, '') })
+      goNext()
+    } catch (err) {
+      const fields = getValidationErrors(err)
+      const message = fields ? Object.values(fields)[0] : getErrorMessage(err)
+      setError(message)
+      setCode('')
+      // Server ने फिर से password से शुरू करने को कहा
+      if (/email and password again/i.test(message)) {
+        setStep('password')
+        setPassword('')
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -32,8 +64,13 @@ export function AdminLoginPage() {
 
     setSubmitting(true)
     try {
-      await login(email.trim(), password)
-      navigate(state.from?.startsWith('/admin') ? state.from : '/admin', { replace: true })
+      const result = await login(email.trim(), password)
+      if (result === 'two_factor') {
+        setStep('code')
+        setCode('')
+        return
+      }
+      goNext()
     } catch (err) {
       const fields = getValidationErrors(err)
       setError(fields ? Object.values(fields)[0] : getErrorMessage(err))
@@ -56,6 +93,69 @@ export function AdminLoginPage() {
           <p className="mt-1 text-sm text-slate-400">Restricted to platform administrators</p>
         </div>
 
+        {step === 'code' ? (
+          <form onSubmit={handleCode} noValidate className="space-y-5 rounded-2xl bg-white p-6 shadow-xl sm:p-8">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">Two-factor sign-in</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                {useRecovery
+                  ? 'Enter one of the recovery codes you saved when you turned on two-factor sign-in.'
+                  : 'Open your authenticator app and enter the 6-digit code for this account.'}
+              </p>
+            </div>
+            {error && (
+              <p className="flex gap-2 rounded-lg bg-rose-50 px-3 py-2.5 text-sm text-rose-800 ring-1 ring-rose-200" role="alert">
+                <AlertIcon className="mt-0.5 size-4 shrink-0" />
+                {error}
+              </p>
+            )}
+            <FormField id="admin-code" label={useRecovery ? 'Recovery code' : 'Authentication code'}>
+              <input
+                id="admin-code"
+                autoFocus
+                autoComplete="one-time-code"
+                inputMode={useRecovery ? 'text' : 'numeric'}
+                maxLength={useRecovery ? 20 : 7}
+                placeholder={useRecovery ? 'xxxxx-xxxxx' : '123456'}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                className={`${inputClass(false)} tracking-widest`}
+              />
+            </FormField>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+            >
+              {submitting && <SpinnerIcon className="size-4 animate-spin" />}
+              Verify
+            </button>
+            <div className="flex justify-between text-xs">
+              <button
+                type="button"
+                className="font-medium text-brand-700 hover:underline"
+                onClick={() => {
+                  setUseRecovery((v) => !v)
+                  setCode('')
+                  setError(null)
+                }}
+              >
+                {useRecovery ? 'Use authenticator code' : 'Use a recovery code'}
+              </button>
+              <button
+                type="button"
+                className="text-slate-500 hover:underline"
+                onClick={() => {
+                  setStep('password')
+                  setPassword('')
+                  setError(null)
+                }}
+              >
+                Back
+              </button>
+            </div>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit} noValidate className="space-y-5 rounded-2xl bg-white p-6 shadow-xl sm:p-8">
           {expired && (
             <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800 ring-1 ring-amber-200" role="status">
@@ -112,6 +212,7 @@ export function AdminLoginPage() {
             {submitting ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
+        )}
 
         <p className="mt-6 text-center text-xs text-slate-500">All admin activity is recorded in the audit log.</p>
       </div>

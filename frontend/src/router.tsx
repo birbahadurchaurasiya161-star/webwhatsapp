@@ -10,6 +10,7 @@ import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { AdminLoginPage } from '@/pages/admin/AdminLoginPage'
 import { AdminPaymentsPage } from '@/pages/admin/AdminPaymentsPage'
 import { AdminReportsPage } from '@/pages/admin/AdminReportsPage'
+import { AdminSecurityPage } from '@/pages/admin/AdminSecurityPage'
 import { AdminSubscriptionsPage } from '@/pages/admin/AdminSubscriptionsPage'
 import { AdminSystemPage } from '@/pages/admin/AdminSystemPage'
 import { AdminWhatsappPage } from '@/pages/admin/AdminWhatsappPage'
@@ -104,6 +105,7 @@ export const router = createBrowserRouter([
           { path: 'audit-logs', element: <AdminAuditLogsPage /> },
           { path: 'library', element: <AdminAssetLibraryPage /> },
           { path: 'settings', element: <AdminSettingsPage /> },
+          { path: 'security', element: <AdminSecurityPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
