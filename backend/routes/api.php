@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\Admin\AdminAuthController;
 use App\Http\Controllers\Api\V1\Admin\AssetLibraryController as AdminAssetLibraryController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController as AdminAuditLogController;
 use App\Http\Controllers\Api\V1\Admin\BillingOrderController;
+use App\Http\Controllers\Api\V1\Admin\BillingPaymentController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Api\V1\Admin\PlanController as AdminPlanController;
 use App\Http\Controllers\Api\V1\Admin\SettingController as AdminSettingController;
@@ -48,6 +49,7 @@ use App\Http\Controllers\Api\V1\Tenant\WhatsappWebhookEventController;
 use App\Http\Controllers\Api\V1\Tenant\YouTubeController;
 use App\Http\Controllers\Api\V1\Webhooks\InstagramWebhookController;
 use App\Http\Controllers\Api\V1\Webhooks\MetaWebhookController;
+use App\Http\Controllers\Api\V1\Webhooks\WebsikhPayWebhookController;
 use App\Http\Controllers\Api\V1\Webhooks\WhatsAppWebhookController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use App\Http\Middleware\PublicCors;
@@ -124,6 +126,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->name('verification.send');
         });
     });
+
+    /*
+    | WebsikhPay (UPI gateway) callback — public; body पर भरोसा नहीं, status gateway API से (docs/BILLING.md)
+    */
+    Route::post('/webhooks/websikhpay', WebsikhPayWebhookController::class)
+        ->middleware('throttle:websikhpay-webhook')->name('webhooks.websikhpay');
 
     /*
     | Meta (Facebook) webhooks — public; सच्चाई signature / signed_request से (कोई login नहीं)
@@ -242,6 +250,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::post('/change', [BillingController::class, 'change'])->middleware('throttle:10,1')->name('change');
                 Route::delete('/scheduled-change', [BillingController::class, 'cancelScheduled'])->name('scheduled.cancel');
                 Route::post('/orders/{order}/cancel', [BillingController::class, 'cancelOrder'])->name('orders.cancel');
+                // Online (UPI) payment — WebsikhPay; paid सिर्फ़ gateway की status API से
+                Route::post('/orders/{order}/pay', [BillingController::class, 'pay'])->middleware('throttle:10,1')->name('orders.pay');
+                Route::post('/orders/{order}/verify', [BillingController::class, 'verifyPayment'])->middleware('throttle:30,1')->name('orders.verify');
+                Route::get('/invoices/{invoice}/pdf', [BillingController::class, 'invoicePdf'])->middleware('throttle:30,1')->name('invoices.pdf');
             });
 
             // Team Management — members, invites, custom roles (हर action पर permission + owner/self/escalation guard)
@@ -406,6 +418,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::get('/billing/orders', [BillingOrderController::class, 'index'])->name('billing.orders.index');
             Route::post('/billing/orders/{order}/mark-paid', [BillingOrderController::class, 'markPaid'])->middleware('throttle:30,1')->name('billing.orders.paid');
             Route::post('/billing/orders/{order}/cancel', [BillingOrderController::class, 'cancel'])->name('billing.orders.cancel');
+            // Payments (gateway + manual), refund tracking, invoices
+            Route::get('/billing/payments', [BillingPaymentController::class, 'index'])->name('billing.payments.index');
+            Route::post('/billing/payments/{payment}/refund', [BillingPaymentController::class, 'refund'])->middleware('throttle:30,1')->name('billing.payments.refund');
+            Route::get('/billing/invoices/{invoice}/pdf', [BillingPaymentController::class, 'invoicePdf'])->name('billing.invoices.pdf');
 
             Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
             Route::patch('/users/{user}/status', [AdminUserController::class, 'updateStatus'])->name('users.status');

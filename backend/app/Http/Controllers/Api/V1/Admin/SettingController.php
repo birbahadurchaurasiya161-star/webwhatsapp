@@ -32,8 +32,12 @@ class SettingController extends Controller
             'registration_enabled' => ['required', 'boolean'],
             'default_plan' => ['required', 'string', Rule::exists('subscription_plans', 'slug')->where('is_active', true)],
             'billing_instructions' => ['nullable', 'string', 'max:2000'],
+            'invoice_seller_name' => ['nullable', 'string', 'max:120'],
+            'invoice_seller_address' => ['nullable', 'string', 'max:500'],
+            'invoice_gstin' => ['nullable', 'string', 'regex:/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/'],
         ], [
             'default_plan.exists' => 'The default plan must be an active plan.',
+            'invoice_gstin.regex' => 'Enter a valid 15-character GSTIN (for example 27ABCDE1234F1Z5).',
         ]);
 
         $validated['registration_enabled'] = (bool) $validated['registration_enabled'];

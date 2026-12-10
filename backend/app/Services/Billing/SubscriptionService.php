@@ -9,6 +9,7 @@ use App\Enums\SubscriptionStatus;
 use App\Enums\TenantStatus;
 use App\Models\Subscription;
 use App\Models\SubscriptionOrder;
+use App\Models\SubscriptionPayment;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\User;
@@ -127,11 +128,12 @@ class SubscriptionService
     }
 
     /**
-     * Payment मिला (super admin ने reference के साथ confirm किया / बाद में gateway webhook) → plan active।
+     * Payment मिला (super admin ने reference के साथ confirm किया / gateway की status API ने SUCCESS कहा) → plan active।
+     * हर बार: payment record (gateway attempt या नया manual) success + invoice — सब एक transaction में।
      */
-    public function markPaid(SubscriptionOrder $order, string $method, string $reference, ?User $by, ?Carbon $paidAt = null): Subscription
+    public function markPaid(SubscriptionOrder $order, string $method, string $reference, ?User $by, ?Carbon $paidAt = null, ?SubscriptionPayment $payment = null): Subscription
     {
-        return DB::transaction(function () use ($order, $method, $reference, $by, $paidAt) {
+        return DB::transaction(function () use ($order, $method, $reference, $by, $paidAt, $payment) {
             $order = SubscriptionOrder::withoutTenantScope()->lockForUpdate()->findOrFail($order->getKey());
             if ($order->status !== OrderStatus::Pending) {
                 throw ValidationException::withMessages(['order' => "This payment request is already {$order->status->value}."]);
@@ -180,6 +182,25 @@ class SubscriptionService
             $tenant->forceFill(['status' => TenantStatus::Active, 'trial_ends_at' => null])->save();
             $this->cancelOpenOrders($tenant, 'Another payment was confirmed.', except: $order->id);
             $this->entitlements->forget($tenant);
+
+            // Payment record: gateway वाली कोशिश success, नहीं तो manual (bank / UPI / cash …) का नया record
+            if ($payment) {
+                $payment->forceFill(['status' => 'success', 'reference' => $reference, 'paid_at' => $paidAt ?? now(), 'failure_reason' => null])->save();
+            } else {
+                $payment = SubscriptionPayment::withoutTenantScope()->create([
+                    'tenant_id' => $order->tenant_id,
+                    'subscription_order_id' => $order->id,
+                    'gateway' => 'manual',
+                    'method' => $method,
+                    'amount' => $order->amount,
+                    'currency' => $order->currency,
+                    'status' => 'success',
+                    'reference' => $reference,
+                    'paid_at' => $paidAt ?? now(),
+                    'created_by' => $by?->getKey(),
+                ]);
+            }
+            app(Invoices::class)->issue($order, $payment, $sub);
 
             return $sub->fresh(['plan', 'scheduledPlan']);
         });

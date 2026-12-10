@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
+import { AdminTransactions } from "@/components/admin/AdminTransactions";
 import { FormField } from "@/components/forms/FormField";
 import { SearchIcon, SpinnerIcon } from "@/components/icons";
 import {
@@ -44,6 +45,45 @@ function money(value: number, currency = "INR"): string {
 
 export function AdminPaymentsPage() {
   const [params, setParams] = useSearchParams();
+  const view =
+    params.get("view") === "transactions" ? "transactions" : "requests";
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Payments"
+        description="Payment requests from businesses and every payment received. A plan activates only when a payment is confirmed — by the gateway's status check or by you with a bank reference."
+      />
+      <div
+        className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5"
+        role="tablist"
+        aria-label="Payments view"
+      >
+        {(
+          [
+            ["requests", "Requests"],
+            ["transactions", "Transactions & refunds"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={view === key}
+            onClick={() => setParams(key === "requests" ? {} : { view: key })}
+            className={`rounded-md px-3 py-1.5 text-sm font-medium ${view === key ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {view === "transactions" ? <AdminTransactions /> : <PaymentRequests />}
+    </div>
+  );
+}
+
+function PaymentRequests() {
+  const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? "pending";
   const search = params.get("search") ?? "";
   const page = Number(params.get("page") ?? 1);
@@ -85,10 +125,6 @@ export function AdminPaymentsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Payments"
-        description="Payment requests from businesses. Confirm a request only after the money has reached your account — the plan activates at that moment."
-      />
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
 
       <div className="flex flex-wrap items-center gap-3">

@@ -1,5 +1,11 @@
-import { useState } from "react";
-import { CheckIcon, CloseIcon, SpinnerIcon } from "@/components/icons";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
+import {
+  CheckIcon,
+  CloseIcon,
+  DownloadIcon,
+  SpinnerIcon,
+} from "@/components/icons";
 import {
   Card,
   CardHeader,
@@ -18,6 +24,8 @@ import { formatDate, formatNumber } from "@/lib/format";
 import { buttonClass } from "@/lib/uiStyles";
 import { billingService } from "@/services/billingService";
 import type {
+  BillingInvoice,
+  BillingPayment,
   BillingCycle,
   BillingOrder,
   BillingOverview,
@@ -67,6 +75,35 @@ export function BillingPage() {
   const [choosing, setChoosing] = useState<BillingPlan | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
+  // Gateway से लौटे (?payment=<order id>) → server से असली status पूछो (URL पर भरोसा नहीं)
+  const [params, setParams] = useSearchParams();
+  const returnedOrder = params.get("payment");
+  const checkedReturn = useRef<string | null>(null);
+  useEffect(() => {
+    if (!returnedOrder || checkedReturn.current === returnedOrder) return;
+    checkedReturn.current = returnedOrder;
+    setParams(
+      (p) => {
+        p.delete("payment");
+        return p;
+      },
+      { replace: true },
+    );
+    setBusy("verify");
+    billingService
+      .verifyPayment(returnedOrder)
+      .then(({ message, result }) => {
+        setNotice({
+          tone: result === "paid" ? "success" : "error",
+          text: message,
+        });
+        reload();
+        if (result === "paid") void refresh?.();
+      })
+      .catch((e) => setNotice({ tone: "error", text: getErrorMessage(e) }))
+      .finally(() => setBusy(null));
+  }, [returnedOrder, setParams, reload, refresh]);
+
   if (loading && !data) return <LoadingBlock label="Loading billing…" />;
   if (error && !data) return <ErrorBlock message={error} onRetry={reload} />;
   if (!data) return null;
@@ -106,10 +143,34 @@ export function BillingPage() {
         <OpenOrderCard
           order={data.open_order}
           instructions={data.payment_instructions}
+          online={data.online_payment}
           canManage={data.can_manage}
           busy={busy === "order"}
+          paying={busy === "pay"}
+          checking={busy === "verify"}
           onCancel={() =>
             run("order", () => billingService.cancelOrder(data.open_order!.id))
+          }
+          onPay={async (mobile) => {
+            setBusy("pay");
+            setNotice(null);
+            try {
+              const url = await billingService.payOnline(
+                data.open_order!.id,
+                mobile,
+              );
+              window.location.assign(url);
+            } catch (e) {
+              setNotice({ tone: "error", text: getErrorMessage(e) });
+              setBusy(null);
+            }
+          }}
+          onCheck={() =>
+            run("verify", async () => {
+              const r = await billingService.verifyPayment(data.open_order!.id);
+              if (r.result !== "paid") throw new Error(r.message);
+              return r.message;
+            })
           }
         />
       )}
@@ -124,6 +185,13 @@ export function BillingPage() {
       />
 
       <OrdersCard orders={data.orders} />
+
+      <PaymentsCard payments={data.payments} />
+
+      <InvoicesCard
+        invoices={data.invoices}
+        onError={(text) => setNotice({ tone: "error", text })}
+      />
 
       {choosing && (
         <ChangePlanModal
@@ -246,16 +314,30 @@ function CurrentPlanCard({
 function OpenOrderCard({
   order,
   instructions,
+  online,
   canManage,
   busy,
+  paying,
+  checking,
   onCancel,
+  onPay,
+  onCheck,
 }: {
   order: BillingOrder;
   instructions: string | null;
+  online: BillingOverview["online_payment"];
   canManage: boolean;
   busy: boolean;
+  paying: boolean;
+  checking: boolean;
   onCancel: () => void;
+  onPay: (mobile: string) => void;
+  onCheck: () => void;
 }) {
+  const [mobile, setMobile] = useState(online.mobile ?? "");
+  const validMobile = /^[6-9]\d{9}$/.test(mobile);
+  const showOnline = online.enabled && canManage && order.amount > 0;
+
   return (
     <Card className="border-amber-200">
       <CardHeader
@@ -300,20 +382,89 @@ function OpenOrderCard({
             }
           />
         </dl>
-        <div className="rounded-lg bg-slate-50 p-4 text-sm text-slate-700">
-          <p className="font-medium text-slate-900">How to pay</p>
-          {instructions ? (
-            <p className="mt-1 whitespace-pre-line">{instructions}</p>
-          ) : (
-            <p className="mt-1">
-              Payment details have not been set up yet. Please contact support
-              to pay for this request.
-            </p>
+        <div className="space-y-4">
+          {showOnline && (
+            <form
+              className="rounded-lg border border-brand-200 bg-brand-50/40 p-4 text-sm text-slate-700"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (validMobile) onPay(mobile);
+              }}
+            >
+              <p className="flex items-center gap-2 font-medium text-slate-900">
+                Pay online (UPI)
+                {online.mode === "test" && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+                    Test mode
+                  </span>
+                )}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Pay with any UPI app. Your plan changes as soon as the payment
+                is confirmed — no need to contact us.
+              </p>
+              <label
+                htmlFor="pay-mobile"
+                className="mt-3 block text-xs font-medium text-slate-600"
+              >
+                Mobile number
+              </label>
+              <div className="mt-1 flex flex-wrap gap-2">
+                <input
+                  id="pay-mobile"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  maxLength={10}
+                  placeholder="10-digit mobile"
+                  value={mobile}
+                  onChange={(e) =>
+                    setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))
+                  }
+                  className="block w-40 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                />
+                <button
+                  type="submit"
+                  className={buttonClass("primary")}
+                  disabled={!validMobile || paying || checking}
+                >
+                  {paying && <SpinnerIcon className="size-4 animate-spin" />}
+                  Pay {money(order.amount, order.currency)}
+                </button>
+              </div>
+              {mobile !== "" && !validMobile && (
+                <p className="mt-1 text-xs text-rose-600">
+                  Enter a valid 10-digit mobile number.
+                </p>
+              )}
+              <button
+                type="button"
+                className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 hover:underline disabled:opacity-60"
+                disabled={checking || paying}
+                onClick={onCheck}
+              >
+                {checking && <SpinnerIcon className="size-3.5 animate-spin" />}
+                Already paid? Check payment status
+              </button>
+            </form>
           )}
-          <p className="mt-2 text-xs text-slate-500">
-            Mention <strong>{order.number}</strong> with your payment. Your plan
-            changes as soon as our team confirms the payment.
-          </p>
+          <div className="rounded-lg bg-slate-50 p-4 text-sm text-slate-700">
+            <p className="font-medium text-slate-900">
+              {showOnline ? "Or pay by bank transfer / UPI ID" : "How to pay"}
+            </p>
+            {instructions ? (
+              <p className="mt-1 whitespace-pre-line">{instructions}</p>
+            ) : (
+              <p className="mt-1">
+                Payment details have not been set up yet. Please contact support
+                to pay for this request.
+              </p>
+            )}
+            <p className="mt-2 text-xs text-slate-500">
+              Mention <strong>{order.number}</strong> with your payment. Your
+              plan changes as soon as our team confirms the payment.
+            </p>
+          </div>
         </div>
       </div>
     </Card>
@@ -710,6 +861,197 @@ function OrdersCard({ orders }: { orders: BillingOrder[] }) {
             </tbody>
           </table>
         </div>
+      )}
+    </Card>
+  );
+}
+
+const PAYMENT_STATUS: Record<BillingPayment["status"], string> = {
+  created: "Started",
+  pending: "Waiting",
+  success: "Paid",
+  failed: "Failed",
+  review: "Under review",
+};
+
+const METHOD_LABEL: Record<string, string> = {
+  upi: "UPI",
+  bank_transfer: "Bank transfer",
+  cash: "Cash",
+  cheque: "Cheque",
+  other: "Other",
+};
+
+function PaymentsCard({ payments }: { payments: BillingPayment[] }) {
+  return (
+    <Card>
+      <CardHeader
+        title="Payment history"
+        description="Every payment attempt for this workspace, including failed ones and refunds."
+      />
+      {payments.length === 0 ? (
+        <EmptyBlock
+          title="No payments yet"
+          description="Payments appear here once you pay a request."
+        />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-sm">
+            <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-5 py-2.5">Date</th>
+                <th className="px-5 py-2.5">Request</th>
+                <th className="px-5 py-2.5">Method</th>
+                <th className="px-5 py-2.5 text-right">Amount</th>
+                <th className="px-5 py-2.5">Status</th>
+                <th className="px-5 py-2.5">Reference / note</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {payments.map((p) => (
+                <tr key={p.id} className="align-top">
+                  <td className="whitespace-nowrap px-5 py-3 text-slate-600">
+                    {formatDate(p.paid_at ?? p.created_at)}
+                  </td>
+                  <td className="whitespace-nowrap px-5 py-3 text-slate-700">
+                    {p.order_number ?? "—"}
+                  </td>
+                  <td className="px-5 py-3 text-slate-700">
+                    {p.gateway === "websikhpay"
+                      ? "UPI (online)"
+                      : (METHOD_LABEL[p.method ?? ""] ?? p.method ?? "—")}
+                    {p.mode === "test" && (
+                      <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+                        Test
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-5 py-3 text-right tabular-nums text-slate-800">
+                    {money(p.amount, p.currency)}
+                  </td>
+                  <td className="px-5 py-3">
+                    <span
+                      className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
+                        p.status === "success"
+                          ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20"
+                          : p.status === "failed"
+                            ? "bg-rose-50 text-rose-700 ring-rose-600/20"
+                            : p.status === "review"
+                              ? "bg-amber-50 text-amber-800 ring-amber-600/20"
+                              : "bg-slate-100 text-slate-700 ring-slate-500/20"
+                      }`}
+                    >
+                      {PAYMENT_STATUS[p.status]}
+                    </span>
+                    {p.refund.status !== "none" && (
+                      <p className="mt-1 text-xs text-slate-600">
+                        Refund{" "}
+                        {p.refund.status === "processed"
+                          ? `of ${money(p.refund.amount, p.currency)} sent ${formatDate(p.refund.refunded_at)}`
+                          : p.refund.status === "pending"
+                            ? `of ${money(p.refund.amount, p.currency)} in progress`
+                            : "failed — our team will contact you"}
+                      </p>
+                    )}
+                  </td>
+                  <td className="px-5 py-3 text-slate-600">
+                    {p.reference && <p>{p.reference}</p>}
+                    {p.status !== "success" && p.failure_reason && (
+                      <p className="text-xs text-slate-500">
+                        {p.status === "review"
+                          ? "Our team is checking this payment and will update your plan or refund it."
+                          : p.failure_reason}
+                      </p>
+                    )}
+                    {p.refund.status === "processed" && p.refund.reference && (
+                      <p className="text-xs text-slate-500">
+                        Refund ref {p.refund.reference}
+                      </p>
+                    )}
+                    {!p.reference && !p.failure_reason && "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function InvoicesCard({
+  invoices,
+  onError,
+}: {
+  invoices: BillingInvoice[];
+  onError: (message: string) => void;
+}) {
+  const [downloading, setDownloading] = useState<string | null>(null);
+
+  const download = async (inv: BillingInvoice) => {
+    setDownloading(inv.id);
+    try {
+      await billingService.downloadInvoice(inv.id, inv.number);
+    } catch (e) {
+      onError(getErrorMessage(e));
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader
+        title="Invoices"
+        description="An invoice is created for every confirmed payment."
+      />
+      {invoices.length === 0 ? (
+        <EmptyBlock
+          title="No invoices yet"
+          description="Your first invoice appears after a payment is confirmed."
+        />
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {invoices.map((inv) => (
+            <li
+              key={inv.id}
+              className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm"
+            >
+              <div>
+                <p className="font-medium text-slate-900">
+                  {inv.number}
+                  {inv.mode === "test" && (
+                    <span className="ml-2 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+                      Test — not valid
+                    </span>
+                  )}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {formatDate(inv.issued_at)} · {inv.description}
+                </p>
+              </div>
+              <div className="flex items-center gap-4">
+                <span className="tabular-nums font-medium text-slate-900">
+                  {money(inv.total, inv.currency)}
+                </span>
+                <button
+                  type="button"
+                  className={buttonClass("secondary")}
+                  disabled={downloading === inv.id}
+                  onClick={() => void download(inv)}
+                >
+                  {downloading === inv.id ? (
+                    <SpinnerIcon className="size-4 animate-spin" />
+                  ) : (
+                    <DownloadIcon className="size-4" />
+                  )}
+                  PDF
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
     </Card>
   );

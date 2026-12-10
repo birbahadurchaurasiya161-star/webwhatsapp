@@ -163,6 +163,9 @@ class AppServiceProvider extends ServiceProvider
         // Meta webhooks (एक app — सारे tenants): काफ़ी ऊँची सीमा, सिर्फ़ बाढ़ से बचाव
         RateLimiter::for('meta-webhook', fn (Request $request) => Limit::perMinute(1200)->by($request->ip()));
 
+        // WebsikhPay callback: har call par gateway API hit hoti hai — ek IP se 60/min
+        RateLimiter::for('websikhpay-webhook', fn (Request $request) => Limit::perMinute(60)->by($request->ip()));
+
         // Public website forms: एक IP से 10/min, एक form पर 300/hour (spam बाढ़ से बचाव)
         RateLimiter::for('public-form', fn (Request $request) => [
             Limit::perMinute(10)->by('pf:'.$request->ip().':'.$request->route('key')),

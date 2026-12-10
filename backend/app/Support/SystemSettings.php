@@ -30,6 +30,10 @@ class SystemSettings
             'default_plan' => config('saas.default_plan'),
             // Billing page पर payment request के साथ दिखता है (bank / UPI details) — gateway आने तक
             'billing_instructions' => null,
+            // Invoice पर seller (platform) — खाली name = platform_name; GSTIN optional (GST अपने-आप नहीं जुड़ता)
+            'invoice_seller_name' => null,
+            'invoice_seller_address' => null,
+            'invoice_gstin' => null,
         ];
     }
 

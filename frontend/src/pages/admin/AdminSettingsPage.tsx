@@ -79,6 +79,9 @@ function SettingsForm({
         ...form,
         support_email: form.support_email || null,
         billing_instructions: form.billing_instructions?.trim() || null,
+        invoice_seller_name: form.invoice_seller_name?.trim() || null,
+        invoice_seller_address: form.invoice_seller_address?.trim() || null,
+        invoice_gstin: form.invoice_gstin?.trim().toUpperCase() || null,
       })
       onSaved(res)
     } catch (err) {
@@ -146,6 +149,53 @@ function SettingsForm({
               value={form.billing_instructions ?? ''}
               onChange={(e) => setForm({ ...form, billing_instructions: e.target.value })}
               className={inputClass(Boolean(errors.billing_instructions))}
+            />
+          </FormField>
+
+          <FormField
+            id="invoice_seller_name"
+            label="Invoice seller name"
+            error={errors.invoice_seller_name}
+            hint="Printed on every invoice. Leave empty to use the platform name."
+          >
+            <input
+              id="invoice_seller_name"
+              maxLength={120}
+              value={form.invoice_seller_name ?? ''}
+              onChange={(e) => setForm({ ...form, invoice_seller_name: e.target.value })}
+              className={inputClass(Boolean(errors.invoice_seller_name))}
+            />
+          </FormField>
+
+          <FormField
+            id="invoice_seller_address"
+            label="Invoice seller address"
+            error={errors.invoice_seller_address}
+            hint="Your registered business address, printed on invoices."
+          >
+            <textarea
+              id="invoice_seller_address"
+              rows={3}
+              maxLength={500}
+              value={form.invoice_seller_address ?? ''}
+              onChange={(e) => setForm({ ...form, invoice_seller_address: e.target.value })}
+              className={inputClass(Boolean(errors.invoice_seller_address))}
+            />
+          </FormField>
+
+          <FormField
+            id="invoice_gstin"
+            label="GSTIN (optional)"
+            error={errors.invoice_gstin}
+            hint="Only if you are GST registered. Invoices do not add GST automatically."
+          >
+            <input
+              id="invoice_gstin"
+              maxLength={15}
+              placeholder="27ABCDE1234F1Z5"
+              value={form.invoice_gstin ?? ''}
+              onChange={(e) => setForm({ ...form, invoice_gstin: e.target.value })}
+              className={inputClass(Boolean(errors.invoice_gstin))}
             />
           </FormField>
 

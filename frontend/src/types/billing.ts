@@ -73,6 +73,14 @@ export interface BillingOverview {
   open_order: BillingOrder | null;
   orders: BillingOrder[];
   payment_instructions: string | null;
+  /** Online (UPI) payment — WebsikhPay configured हो तो enabled; mobile = profile / workspace से */
+  online_payment: {
+    enabled: boolean;
+    mode: "test" | "live";
+    mobile: string | null;
+  };
+  payments: BillingPayment[];
+  invoices: BillingInvoice[];
   grace_days: number;
   can_manage: boolean;
 }
@@ -91,4 +99,56 @@ export interface PlanQuote {
 export interface AdminBillingOrder extends BillingOrder {
   tenant: { id: string; name: string; email: string | null } | null;
   confirmed_by: string | null;
+}
+
+export type OnlinePaymentResult =
+  "paid" | "pending" | "failed" | "not_found" | "needs_review";
+
+export type RefundStatus = "none" | "pending" | "processed" | "failed";
+
+/** हर payment कोशिश (gateway / manual) — card / UPI details कभी नहीं, सिर्फ़ UTR */
+export interface BillingPayment {
+  id: string;
+  order_number: string | null;
+  gateway: "websikhpay" | "manual";
+  mode: "test" | "live" | null;
+  method: string | null;
+  amount: number;
+  currency: string;
+  status: "created" | "pending" | "success" | "failed" | "review";
+  reference: string | null;
+  failure_reason: string | null;
+  paid_at: string | null;
+  created_at: string | null;
+  refund: {
+    status: RefundStatus;
+    amount: number;
+    reference: string | null;
+    reason: string | null;
+    refunded_at: string | null;
+  };
+}
+
+export interface BillingInvoice {
+  id: string;
+  number: string;
+  mode: "test" | "live";
+  issued_at: string | null;
+  description: string | null;
+  total: number;
+  currency: string;
+}
+
+export interface AdminPayment extends BillingPayment {
+  gateway_order_id: string | null;
+  tenant: { id: string; name: string; email: string | null } | null;
+  invoice: { id: string; number: string } | null;
+}
+
+export interface GatewayStatus {
+  name: string;
+  mode: "test" | "live";
+  enabled: boolean;
+  problem: string | null;
+  callback_url: string;
 }

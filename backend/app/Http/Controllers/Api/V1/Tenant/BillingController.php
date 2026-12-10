@@ -5,12 +5,16 @@ namespace App\Http\Controllers\Api\V1\Tenant;
 use App\Enums\BillingCycle;
 use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Invoice;
 use App\Models\Subscription;
 use App\Models\SubscriptionOrder;
+use App\Models\SubscriptionPayment;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Billing\Entitlements;
+use App\Services\Billing\Invoices;
+use App\Services\Billing\OnlinePayments;
 use App\Services\Billing\SubscriptionService;
 use App\Support\Audit;
 use App\Support\SystemSettings;
@@ -18,6 +22,7 @@ use App\Support\Tenancy\CurrentTenant;
 use App\Support\Tenancy\TenantPermissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 
 /**
@@ -31,6 +36,7 @@ class BillingController extends Controller
         private readonly Entitlements $entitlements,
         private readonly SubscriptionService $subscriptions,
         private readonly CurrentTenant $current,
+        private readonly OnlinePayments $online,
     ) {}
 
     public function show(Request $request): JsonResponse
@@ -65,6 +71,17 @@ class BillingController extends Controller
                 'orders' => SubscriptionOrder::query()->with('plan')->latest('id')->limit(20)->get()
                     ->map(fn (SubscriptionOrder $o) => $this->presentOrder($o))->values(),
                 'payment_instructions' => app(SystemSettings::class)->get('billing_instructions'),
+                // Online (UPI) payment — WebsikhPay configured हो तो
+                'online_payment' => [
+                    'enabled' => $this->online->enabled(),
+                    'mode' => $this->online->mode(),
+                    'mobile' => $this->defaultMobile($request->user(), $tenant),
+                ],
+                // हर payment कोशिश (gateway / manual) — success, failure, refund
+                'payments' => SubscriptionPayment::query()->with('order:id,number')->latest('id')->limit(30)->get()
+                    ->map(fn (SubscriptionPayment $p) => self::presentPayment($p))->values(),
+                'invoices' => Invoice::query()->latest('id')->limit(30)->get()
+                    ->map(fn (Invoice $i) => self::presentInvoice($i))->values(),
                 'grace_days' => (int) config('billing.grace_days'),
                 'can_manage' => $this->permissions()->has($request->user(), 'billing.manage'),
             ],
@@ -123,7 +140,110 @@ class BillingController extends Controller
         return response()->json(['message' => "Payment request {$order->number} canceled."]);
     }
 
+    /** Open payment request का online (UPI) payment शुरू करो → gateway का payment URL */
+    public function pay(Request $request, SubscriptionOrder $order): JsonResponse
+    {
+        $this->require($request->user(), 'billing.manage');
+        // Route binding tenant scope से — दूसरे workspace का order 404
+        $data = $request->validate([
+            'mobile' => ['required', 'string', 'regex:/^[6-9]\d{9}$/'],
+        ], ['mobile.regex' => 'Enter a valid 10-digit Indian mobile number.']);
+
+        // Mobile सिर्फ़ gateway को जाता है (वह UPI app के लिए माँगता है) — हम store नहीं करते
+        $payment = $this->online->start($order->load('plan'), $data['mobile'], $request->user()->getKey());
+        Audit::record($request, 'billing.online_payment_started', $order, $order->tenant_id, null, [
+            'gateway' => OnlinePayments::GATEWAY, 'mode' => $payment->mode, 'gateway_order_id' => $payment->gateway_order_id,
+        ]);
+
+        return response()->json(['data' => ['payment_url' => $payment->getAttribute('payment_url'), 'mode' => $payment->mode]]);
+    }
+
+    /** Gateway से लौटने पर: असली status gateway API से (redirect पर भरोसा नहीं) */
+    public function verifyPayment(Request $request, SubscriptionOrder $order): JsonResponse
+    {
+        $this->require($request->user(), 'billing.view');
+        $wasPaid = $order->status === OrderStatus::Paid;
+        $result = $this->online->verify($order);
+
+        if ($result === 'paid' && ! $wasPaid) {
+            Audit::record($request, 'billing.online_payment_paid', $order, $order->tenant_id,
+                ['status' => OrderStatus::Pending->value], ['status' => OrderStatus::Paid->value, 'gateway_order_id' => $order->gateway_order_id]);
+        }
+
+        $message = match ($result) {
+            'paid' => "Payment received for {$order->number}. Your plan is now active.",
+            'pending' => 'We have not received the payment yet. If you have paid, it can take a minute — check again shortly.',
+            'failed' => 'The payment failed or was cancelled. You can try again.',
+            'needs_review' => 'We received a payment that needs a manual check. Our team will review it and update your plan or refund it.',
+            default => 'No online payment was found for this request yet.',
+        };
+
+        return response()->json(['message' => $message, 'data' => ['result' => $result]]);
+    }
+
+    /** Invoice PDF — tenant scope से (दूसरे workspace का invoice 404) */
+    public function invoicePdf(Request $request, Invoice $invoice): Response
+    {
+        $this->require($request->user(), 'billing.view');
+
+        return app(Invoices::class)->pdf($invoice);
+    }
+
     // ───────────────────────── helpers ─────────────────────────
+
+    /** @return array<string, mixed> */
+    public static function presentPayment(SubscriptionPayment $p): array
+    {
+        return [
+            'id' => $p->ulid,
+            'order_number' => $p->order?->number,
+            'gateway' => $p->gateway,
+            'mode' => $p->mode,
+            'method' => $p->method,
+            'amount' => (float) $p->amount,
+            'currency' => $p->currency,
+            'status' => $p->status,
+            'reference' => $p->reference,
+            'failure_reason' => $p->failure_reason,
+            'paid_at' => $p->paid_at?->toIso8601String(),
+            'created_at' => $p->created_at?->toIso8601String(),
+            'refund' => [
+                'status' => $p->refund_status,
+                'amount' => (float) $p->refunded_amount,
+                'reference' => $p->refund_reference,
+                'reason' => $p->refund_reason,
+                'refunded_at' => $p->refunded_at?->toIso8601String(),
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function presentInvoice(Invoice $i): array
+    {
+        return [
+            'id' => $i->ulid,
+            'number' => $i->number,
+            'mode' => $i->mode,
+            'issued_at' => $i->issued_at?->toIso8601String(),
+            'description' => $i->items[0]['description'] ?? null,
+            'total' => (float) $i->total,
+            'currency' => $i->currency,
+        ];
+    }
+
+    /** Gateway के लिए 10-digit mobile: user का, नहीं तो workspace का */
+    private function defaultMobile(User $user, Tenant $tenant): ?string
+    {
+        foreach ([$user->phone, $tenant->phone] as $phone) {
+            $digits = preg_replace('/\D/', '', (string) $phone);
+            $last10 = strlen($digits) >= 10 ? substr($digits, -10) : '';
+            if (preg_match('/^[6-9]\d{9}$/', $last10)) {
+                return $last10;
+            }
+        }
+
+        return null;
+    }
 
     /** @return array{0: SubscriptionPlan, 1: BillingCycle} */
     private function planInput(Request $request): array

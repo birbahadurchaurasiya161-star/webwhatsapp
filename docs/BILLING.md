@@ -30,7 +30,11 @@ Workspace page: **`/billing`**. Super admin: **`/admin/plans`** (plans) and **`/
 **Three parts:**
 1. **Catalog** (`subscription_plans`). Edited by the super admin. A price change never changes existing subscriptions, because the price is copied into `subscriptions.amount`.
 2. **State** (`subscriptions`). One row per plan period or plan change. The tenant's *current* subscription is its latest row. Older rows are history (`canceled` or `expired`, with `ends_at`).
-3. **Money** (`subscription_orders`). Every paid plan, renewal or upgrade starts as an order. **There is no payment gateway yet**, so a paid plan becomes active only when a super admin confirms that payment was received and enters its reference (bank transfer, UPI and so on). The app never shows a plan as paid on its own. A Razorpay or Stripe webhook can later mark orders paid through the same `SubscriptionService::markPaid()`.
+3. **Money** (`subscription_orders`). Every paid plan, renewal or upgrade starts as an order. It becomes paid in one of two ways, both through `SubscriptionService::markPaid()`:
+   - **Online (UPI) via WebsikhPay**, when configured: the plan activates automatically after the gateway's status API confirms the payment (section 9).
+   - **Manually**: a super admin confirms that payment was received and enters its reference (bank transfer, UPI ID and so on).
+
+   The app never shows a plan as paid on its own.
 
 ## 2. Plans
 
@@ -147,3 +151,80 @@ Every change is written to the audit log (`billing.*`, `admin.billing.*`).
 - Starter and Growth become inactive: hidden from new customers, existing subscribers keep them and can renew.
 - `SAAS_DEFAULT_PLAN` in `.env` should be `pro` (or any active plan). If the configured plan is inactive, registration falls back to the Free plan instead of failing.
 - Add `billing:process` to the scheduler — it is registered in `routes/console.php` (hourly); the server only needs the usual `php artisan schedule:run` cron.
+
+## 9. Online payment (WebsikhPay UPI gateway)
+
+WebsikhPay is our own Indian UPI gateway (live: `https://indexi.site`, local: the `websikhpayment` project). Its API: `POST /api/create-order` and `POST /api/check-order-status` (form fields, `user_token` per merchant). It has **no sandbox and no refund API**, and its callback is **not signed** — the design below follows from that.
+
+When the current mode is configured, the open payment request on `/billing` shows **Pay online (UPI)**. Otherwise only the manual flow is shown.
+
+### Test mode and live mode
+
+```env
+WEBSIKHPAY_MODE=test                              # test | live
+WEBSIKHPAY_TEST_BASE_URL=http://localhost:8095    # local WebsikhPay
+WEBSIKHPAY_TEST_USER_TOKEN=                       # token of a TEST merchant account
+WEBSIKHPAY_LIVE_BASE_URL=https://indexi.site
+WEBSIKHPAY_LIVE_USER_TOKEN=                       # WebsikhPay dashboard → API Details
+```
+
+- Each mode has its **own token**, so test payments never touch the live merchant. Tokens live only in `.env` — never in the database, the API or the UI.
+- Every payment row stores the `mode` it was created in, and is always re-checked with that mode's token, even after you switch modes.
+- **Test mode is refused when `APP_ENV=production`**, and **live mode needs an `https` URL**. The admin Payments → *Transactions* tab shows the mode and, if online payment is off, why.
+- Test payments create `TEST/…` invoices with a "TEST MODE — NOT VALID" watermark. Live invoices use the `INV/…` series.
+- Local: WebsikhPay runs on `http://localhost:8095` (Apache vhost). `http://localhost/websikhpayment` prints PHP deprecation notices into the JSON and cannot be used as an API URL.
+
+In WebsikhPay set the **Callback URL** to `{APP_URL}/api/v1/webhooks/websikhpay` (shown on the Transactions tab). The merchant account must have a connected UPI merchant.
+
+### Flow
+
+```
+Billing page ── Pay ──▶ POST /billing/orders/{order}/pay (mobile)
+                          └─ subscription_payments row (created) → WebsikhPay create-order
+                             (order_id = "{order number}-{4 chars}", amount = ceil(₹)) → row pending
+                        ◀─ payment_url ── browser goes to the gateway, customer pays with UPI
+Gateway ── redirect ──▶ /billing?payment={order} ── POST /billing/orders/{order}/verify
+Gateway ── callback ──▶ POST /api/v1/webhooks/websikhpay (order_id)
+billing:process (hourly) ── re-checks created/pending payments of the last 2 days
+                          all three ─▶ check-order-status (token of the payment's mode)
+                             SUCCESS, full amount, order still pending → markPaid() → plan active + invoice
+                             SUCCESS but short / order closed / already paid → payment "review"
+                             FAILURE → payment "failed" (reason shown to the business)
+```
+
+### Rules
+
+- **Webhook verification = the gateway's status API decides.** The callback body and the redirect URL are never trusted. The callback only names the payment to check; an unknown or malformed `order_id` is ignored without calling the gateway. The webhook always answers 200.
+- Each **Pay** click creates a new payment row and gateway order (a WebsikhPay link expires after 30 minutes). Payments still open after 2 days are marked failed ("No payment was received at the gateway").
+- The gateway takes whole rupees, so an amount with paise is rounded **up**.
+- Money that arrives but cannot activate the plan automatically (short amount, request canceled/expired, request already paid) goes to status **review**. A super admin refunds it or activates the plan manually.
+- **No card or UPI credentials are stored.** The customer pays on the gateway page. We keep only the gateway order id and the UPI **UTR**. The mobile number is sent to the gateway and not stored.
+- Renewal requests (`billing:process` creates them before the period ends) are paid the same way.
+- Audit events: `billing.online_payment_started`, `billing.online_payment_paid`, `billing.online_payment_review`.
+
+## 10. Payment history, invoices and refunds
+
+- **Payment history:** every attempt — online or manual — is a `subscription_payments` row (`created → pending → success | failed | review`). Manual confirmations by a super admin create a `manual` payment row. The business sees the last 30 on `/billing`, with failure reasons and refund status.
+- **Invoices:** one per paid request, issued inside `markPaid()`. Numbers follow the Indian financial year (April–March) without gaps: `INV/2026-27/000001` (test: `TEST/2026-27/000001`). Seller (Admin → Settings: invoice seller name, address, optional GSTIN) and buyer details are **snapshotted**, so later edits do not change old invoices. No GST is added automatically; the footer says so when no GSTIN is set. PDF via dompdf.
+- **Refunds:** WebsikhPay has no refund API, so the money goes back through the gateway dashboard or the bank, and a super admin records it on Payments → *Transactions & refunds*: `pending → processed` (reference required) or `failed`, amount ≤ paid amount. The business sees the status. Audit: `admin.billing.refund_{status}`. Recording a refund does not change the plan — cancel or change it separately if needed.
+
+### Database changes (and why)
+
+- `subscription_payments` — one order can have many attempts (failed, retried, double-paid), and each needs its own status, mode, UTR and refund state. Keeping this on `subscription_orders` would lose history.
+- `invoices` — an invoice is a legal document with its own gapless number and frozen seller/buyer data, so it cannot be computed from the order on the fly.
+
+### API
+
+| Method | Path | Who | What it does |
+| --- | --- | --- | --- |
+| POST | `/api/v1/billing/orders/{order}/pay` | `billing.manage` | `{mobile}` (10 digits) → `{payment_url, mode}` |
+| POST | `/api/v1/billing/orders/{order}/verify` | `billing.view` | Ask the gateway now → `result`: `paid`, `pending`, `failed`, `not_found` or `needs_review` |
+| GET | `/api/v1/billing/invoices/{invoice}/pdf` | `billing.view` | Invoice PDF (own workspace only) |
+| POST | `/api/v1/webhooks/websikhpay` | public (60/min per IP) | Gateway callback; always answers 200 |
+| GET | `/api/v1/admin/billing/payments` | super admin | All payments (filters: status, refund_status, mode, search) + gateway status |
+| POST | `/api/v1/admin/billing/payments/{payment}/refund` | super admin | `{status, amount, reference?, reason}` |
+| GET | `/api/v1/admin/billing/invoices/{invoice}/pdf` | super admin | Any invoice PDF |
+
+`GET /api/v1/billing` also returns `online_payment: {enabled, mode, mobile}`, `payments` and `invoices`.
+
+Code: `App\Services\Billing\Gateways\WebsikhPay` (HTTP client), `App\Services\Billing\OnlinePayments` (rules), `App\Services\Billing\Invoices`, view `resources/views/billing/invoice.blade.php`. Tests: `tests/Feature/Billing/OnlinePaymentTest.php`.

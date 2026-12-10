@@ -102,4 +102,23 @@ return [
         'tracking_base_url' => env('TRACKING_LINK_BASE_URL') ?: rtrim((string) env('APP_URL', 'http://localhost'), '/').'/api/public/t',
     ],
 
+    /*
+    | WebsikhPay (UPI payment gateway) — subscription orders का online payment (docs/BILLING.md)
+    | mode: test | live — हर mode का अपना URL + user_token (WebsikhPay dashboard → API Details)। सिर्फ़ .env में।
+    | test mode production (APP_ENV=production) में बंद रहता है; live mode को https URL चाहिए।
+    | Callback URL (WebsikhPay में set करें): {APP_URL}/api/v1/webhooks/websikhpay
+    */
+    'websikhpay' => [
+        'mode' => env('WEBSIKHPAY_MODE', 'test') === 'live' ? 'live' : 'test',
+        'test' => [
+            'base_url' => rtrim((string) env('WEBSIKHPAY_TEST_BASE_URL', ''), '/'),
+            'user_token' => env('WEBSIKHPAY_TEST_USER_TOKEN'),
+        ],
+        'live' => [
+            'base_url' => rtrim((string) env('WEBSIKHPAY_LIVE_BASE_URL', ''), '/'),
+            'user_token' => env('WEBSIKHPAY_LIVE_USER_TOKEN'),
+        ],
+        'timeout' => (int) env('WEBSIKHPAY_TIMEOUT', 20),
+    ],
+
 ];

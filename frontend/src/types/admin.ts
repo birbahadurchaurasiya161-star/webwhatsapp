@@ -122,6 +122,10 @@ export interface SystemSettings {
   default_plan: string
   /** Billing page पर payment request के साथ (bank / UPI details) */
   billing_instructions: string | null
+  /** Invoice पर seller — खाली name = platform name; GSTIN optional */
+  invoice_seller_name: string | null
+  invoice_seller_address: string | null
+  invoice_gstin: string | null
 }
 
 export interface SettingsResponse {
