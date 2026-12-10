@@ -7,10 +7,14 @@ use App\Http\Controllers\Api\V1\Admin\AuditLogController as AdminAuditLogControl
 use App\Http\Controllers\Api\V1\Admin\BillingOrderController;
 use App\Http\Controllers\Api\V1\Admin\BillingPaymentController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Api\V1\Admin\PaymentReportController;
 use App\Http\Controllers\Api\V1\Admin\PlanController as AdminPlanController;
 use App\Http\Controllers\Api\V1\Admin\SettingController as AdminSettingController;
+use App\Http\Controllers\Api\V1\Admin\SubscriptionController;
+use App\Http\Controllers\Api\V1\Admin\SystemMonitorController;
 use App\Http\Controllers\Api\V1\Admin\TenantController as AdminTenantController;
 use App\Http\Controllers\Api\V1\Admin\UserController as AdminUserController;
+use App\Http\Controllers\Api\V1\Admin\WhatsappStatusController;
 use App\Http\Controllers\Api\V1\ApiInfoController;
 use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
 use App\Http\Controllers\Api\V1\Auth\InvitationController;
@@ -434,6 +438,17 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::put('/settings', [AdminSettingController::class, 'update'])->name('settings.update');
 
             Route::get('/audit-logs', [AdminAuditLogController::class, 'index'])->name('audit-logs.index');
+
+            // Subscriptions, payment reports, WhatsApp status, system monitoring (docs/SUPER-ADMIN.md)
+            Route::get('/subscriptions', [SubscriptionController::class, 'index'])->name('subscriptions.index');
+            Route::get('/reports/payments', [PaymentReportController::class, 'show'])->name('reports.payments');
+            Route::get('/reports/payments/export', [PaymentReportController::class, 'export'])->middleware('throttle:10,1')->name('reports.payments.export');
+            Route::get('/whatsapp', [WhatsappStatusController::class, 'index'])->name('whatsapp.index');
+            Route::get('/system', [SystemMonitorController::class, 'overview'])->name('system.overview');
+            Route::get('/system/logs', [SystemMonitorController::class, 'logs'])->name('system.logs');
+            Route::get('/system/failed-jobs', [SystemMonitorController::class, 'failedJobs'])->name('system.failed-jobs');
+            Route::post('/system/failed-jobs/{uuid}/retry', [SystemMonitorController::class, 'retryJob'])->middleware('throttle:30,1')->name('system.failed-jobs.retry');
+            Route::delete('/system/failed-jobs/{uuid}', [SystemMonitorController::class, 'forgetJob'])->middleware('throttle:30,1')->name('system.failed-jobs.forget');
 
             Route::get('/asset-sources', [AdminAssetLibraryController::class, 'sources'])->name('asset-sources.index');
             Route::patch('/asset-sources/{source:key}', [AdminAssetLibraryController::class, 'updateSource'])->name('asset-sources.update');

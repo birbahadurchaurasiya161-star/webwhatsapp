@@ -25,4 +25,10 @@ return [
     // हर नए workspace में बनने वाली default team
     'default_team' => 'General',
 
+    // Super Admin panel की सुरक्षा (docs/SUPER-ADMIN.md)
+    // कितने मिनट कुछ न करने पर admin session ख़त्म (0 = बंद)
+    'admin_idle_minutes' => (int) env('ADMIN_IDLE_TIMEOUT_MINUTES', 30),
+    // सिर्फ़ इन IPs / CIDR से admin panel (comma से; खाली = कहीं से भी)
+    'admin_allowed_ips' => array_values(array_filter(array_map('trim', explode(',', (string) env('ADMIN_ALLOWED_IPS', ''))))),
+
 ];

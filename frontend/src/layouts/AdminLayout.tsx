@@ -1,7 +1,11 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import {
+  AlertIcon,
   BuildingIcon,
+  CalendarIcon,
+  ChartIcon,
+  ChatBubbleIcon,
   CardIcon,
   CheckIcon,
   CloseIcon,
@@ -21,9 +25,13 @@ const NAV = [
   { to: '/admin', label: 'Dashboard', icon: GridIcon, end: true },
   { to: '/admin/businesses', label: 'Businesses', icon: BuildingIcon },
   { to: '/admin/users', label: 'Users', icon: UsersIcon },
-  { to: '/admin/plans', label: 'Plans', icon: CardIcon },
+  { to: '/admin/subscriptions', label: 'Subscriptions', icon: CalendarIcon },
+  { to: '/admin/plans', label: 'Plans & pricing', icon: CardIcon },
   { to: '/admin/payments', label: 'Payments', icon: CheckIcon },
+  { to: '/admin/reports', label: 'Reports', icon: ChartIcon },
+  { to: '/admin/whatsapp', label: 'WhatsApp', icon: ChatBubbleIcon },
   { to: '/admin/library', label: 'Asset library', icon: SparkIcon },
+  { to: '/admin/system', label: 'System & logs', icon: AlertIcon },
   { to: '/admin/audit-logs', label: 'Audit logs', icon: ListIcon },
   { to: '/admin/settings', label: 'Settings', icon: SettingsIcon },
 ]

@@ -9,6 +9,10 @@ import { AdminAuditLogsPage } from '@/pages/admin/AdminAuditLogsPage'
 import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { AdminLoginPage } from '@/pages/admin/AdminLoginPage'
 import { AdminPaymentsPage } from '@/pages/admin/AdminPaymentsPage'
+import { AdminReportsPage } from '@/pages/admin/AdminReportsPage'
+import { AdminSubscriptionsPage } from '@/pages/admin/AdminSubscriptionsPage'
+import { AdminSystemPage } from '@/pages/admin/AdminSystemPage'
+import { AdminWhatsappPage } from '@/pages/admin/AdminWhatsappPage'
 import { AdminPlansPage } from '@/pages/admin/AdminPlansPage'
 import { AdminSettingsPage } from '@/pages/admin/AdminSettingsPage'
 import { AdminTenantDetailPage } from '@/pages/admin/AdminTenantDetailPage'
@@ -92,7 +96,11 @@ export const router = createBrowserRouter([
           { path: 'businesses/:id', element: <AdminTenantDetailPage /> },
           { path: 'users', element: <AdminUsersPage /> },
           { path: 'plans', element: <AdminPlansPage /> },
+          { path: 'subscriptions', element: <AdminSubscriptionsPage /> },
           { path: 'payments', element: <AdminPaymentsPage /> },
+          { path: 'reports', element: <AdminReportsPage /> },
+          { path: 'whatsapp', element: <AdminWhatsappPage /> },
+          { path: 'system', element: <AdminSystemPage /> },
           { path: 'audit-logs', element: <AdminAuditLogsPage /> },
           { path: 'library', element: <AdminAssetLibraryPage /> },
           { path: 'settings', element: <AdminSettingsPage /> },

@@ -23,6 +23,11 @@ class TenantResolver
     /** @return Builder<Tenant> */
     public function accessibleTenants(User $user): Builder
     {
+        // Super admin कभी किसी workspace में नहीं — platform और business access पूरी तरह अलग
+        if ($user->is_super_admin) {
+            return Tenant::query()->whereRaw('1 = 0');
+        }
+
         return Tenant::query()
             ->whereIn('status', [TenantStatus::Trialing, TenantStatus::Active])
             ->whereHas('memberships', fn (Builder $q) => $q

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Resources\Admin\AdminUserResource;
 use App\Models\User;
@@ -23,6 +24,15 @@ class AdminAuthController extends Controller
 {
     public function login(LoginRequest $request): JsonResponse
     {
+        // Allowlist से बाहर का IP — password जाँचे बिना (brute force भी नहीं)
+        if (! EnsureSuperAdmin::ipAllowed($request)) {
+            Audit::record($request, 'admin.login_blocked_ip', null, null, null, ['ip' => $request->ip()]);
+
+            return response()->json(['message' => 'Admin sign-in is not allowed from this network.'], 403);
+        }
+
+        // Admin पर "remember me" नहीं — session idle timeout के साथ ख़त्म हो
+        $request->merge(['remember' => false]);
         $request->authenticate();
 
         /** @var User $user */
@@ -48,6 +58,7 @@ class AdminAuthController extends Controller
 
         if ($request->hasSession()) {
             $request->session()->regenerate();
+            $request->session()->put(EnsureSuperAdmin::ACTIVITY_KEY, now()->getTimestamp());
         }
 
         $user->forceFill(['last_login_at' => now(), 'last_login_ip' => $request->ip()])->saveQuietly();

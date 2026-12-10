@@ -37,9 +37,16 @@ class LoginController extends Controller
             return response()->json(['message' => 'Your account has been disabled. Please contact support.'], 403);
         }
 
+        // Platform admins business login से नहीं — सिर्फ़ /admin/login (अलग session rules)
+        if ($user->is_super_admin) {
+            $this->reject($request);
+
+            return response()->json(['message' => 'Platform administrators must sign in at the admin panel.'], 403);
+        }
+
         $tenant = $resolver->resolve($user);
 
-        if (! $tenant && ! $user->is_super_admin) {
+        if (! $tenant) {
             $this->reject($request);
 
             return response()->json(['message' => 'Your workspace is not active. Please contact support.'], 403);

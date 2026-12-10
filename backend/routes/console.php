@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\SystemMonitorController;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -32,6 +34,10 @@ Schedule::command('whatsapp:check-accounts')->dailyAt('02:30')->withoutOverlappi
 
 // Subscriptions: trial ख़त्म → Free, period ख़त्म → renewal request / scheduled downgrade, grace ख़त्म → Free — docs/BILLING.md
 Schedule::command('billing:process')->hourly()->withoutOverlapping();
+
+// Super Admin → System: scheduler चल रहा है या नहीं (हर मिनट heartbeat)
+Schedule::call(fn () => Cache::forever(SystemMonitorController::HEARTBEAT_KEY, now()->toIso8601String()))
+    ->everyMinute()->name('monitor-heartbeat')->withoutOverlapping();
 
 // WhatsApp webhooks: failed / अटके events दोबारा queue में + 30 दिन पुराने processed events हटाओ
 Schedule::command('whatsapp:retry-webhooks')->everyFifteenMinutes()->withoutOverlapping();

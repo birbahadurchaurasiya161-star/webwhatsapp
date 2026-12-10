@@ -8,6 +8,7 @@ use App\Support\Tenancy\CurrentTenant;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -20,12 +21,18 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EnsureSuperAdmin
 {
+    public const ACTIVITY_KEY = 'admin.last_activity';
+
     public function __construct(private readonly CurrentTenant $currentTenant) {}
 
     public function handle(Request $request, Closure $next): Response
     {
         /** @var User|null $user */
         $user = $request->user();
+
+        if (! self::ipAllowed($request)) {
+            return response()->json(['message' => 'The admin panel is not available from this network.'], 403);
+        }
 
         if (! $user || ! $user->is_super_admin) {
             return response()->json(['message' => 'This area is restricted to platform administrators.'], 403);
@@ -37,8 +44,30 @@ class EnsureSuperAdmin
             return response()->json(['message' => 'Your administrator account is not active.'], 403);
         }
 
+        // Idle timeout: X मिनट कुछ न किया → session ख़त्म, फिर से login
+        $idle = (int) config('saas.admin_idle_minutes');
+        if ($idle > 0 && $request->hasSession()) {
+            $last = (int) $request->session()->get(self::ACTIVITY_KEY, 0);
+            if ($last > 0 && now()->getTimestamp() - $last > $idle * 60) {
+                Auth::guard('web')->logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return response()->json(['message' => 'Your admin session expired after inactivity. Please sign in again.', 'reason' => 'idle_timeout'], 401);
+            }
+            $request->session()->put(self::ACTIVITY_KEY, now()->getTimestamp());
+        }
+
         $this->currentTenant->enterPlatformMode();
 
         return $next($request);
+    }
+
+    /** ADMIN_ALLOWED_IPS खाली = सब; नहीं तो IP / CIDR match */
+    public static function ipAllowed(Request $request): bool
+    {
+        $allowed = (array) config('saas.admin_allowed_ips');
+
+        return $allowed === [] || IpUtils::checkIp((string) $request->ip(), $allowed);
     }
 }

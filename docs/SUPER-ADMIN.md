@@ -15,6 +15,10 @@ Business users (owner, agent…) इसमें **नहीं** घुस स�
 | Local demo | `admin@webwhatsapp.test` (password = `.env` का `SEED_DEMO_PASSWORD`, default `password`; **सिर्फ़ local**) |
 | Logout | ऊपर दाएँ "Log out" → `POST /api/v1/auth/logout` |
 
+- **Super admin business login (`/auth/login`) से नहीं घुस सकता** → 403 `Platform administrators must sign in at the admin panel.` और किसी workspace का member बना भी दें तो भी उसे कोई tenant data नहीं मिलता (`TenantResolver` super admin के लिए कोई workspace नहीं लौटाता)। दोनों तरफ़ से पूरी तरह अलग।
+- Admin login पर **remember me कभी नहीं** (भेजा भी जाए तो अनदेखा)।
+- **Idle timeout:** `ADMIN_IDLE_TIMEOUT_MINUTES` (default 30) मिनट कुछ न करने पर admin session ख़त्म → 401 `reason: idle_timeout` → login page पर "session expired"। `0` = बंद।
+- **IP allowlist (optional):** `ADMIN_ALLOWED_IPS=203.0.113.5,10.0.0.0/8` → बाकी IPs से admin login और हर admin API पर 403 (login पर password जाँचा भी नहीं जाता; audit `admin.login_blocked_ip`)। खाली = कहीं से भी।
 - Business user admin login करे → वही message `These credentials do not match our records.` मिलता है (कौन admin है, यह पता नहीं चलता)। Audit log में `admin.login_denied` दर्ज होता है।
 - 5 गलत कोशिशें → 60 सेकंड lock (normal login वाली ही सुरक्षा)।
 - `is_super_admin` किसी form/API से सेट नहीं हो सकता, क्योंकि यह `User::$fillable` में नहीं है। नया admin बनाने के लिए server पर यह command चलाएँ:
@@ -55,6 +59,12 @@ Request /api/v1/admin/*
 | Plan management: बनाना / बदलना / inactive करना | `/admin/plans` | `GET/POST /admin/plans`, `PATCH /admin/plans/{id}` |
 | System settings | `/admin/settings` | `GET/PUT /admin/settings` |
 | Audit logs: event, business, user, तारीख filter + before/after | `/admin/audit-logs` | `GET /admin/audit-logs` |
+| **Subscriptions** (Step 36): हर business की अभी की subscription, status / plan / "7·14·30 दिन में ख़त्म" filter, scheduled change, open payment request | `/admin/subscriptions` | `GET /admin/subscriptions` |
+| Payment requests, transactions, refunds, invoices (Step 35) | `/admin/payments` | `docs/BILLING.md` |
+| **Payment reports** (Step 36): net revenue (महीने-वार chart + table), plan / method / new-vs-renewal, top businesses, failed / review / pending refunds, CSV export | `/admin/reports` | `GET /admin/reports/payments`, `GET /admin/reports/payments/export` |
+| **WhatsApp integrations** (Step 36): हर business का WABA status, Meta review / verification, numbers की quality + tier, templates (Meta status), last webhook, token expiry, 24 h API errors, "Needs attention" filter | `/admin/whatsapp` | `GET /admin/whatsapp` |
+| **System & logs** (Step 36): service checks, error counts, recent webhook / API failures, laravel.log viewer, failed jobs retry / remove | `/admin/system` | `GET /admin/system`, `/system/logs`, `/system/failed-jobs`, `POST …/{uuid}/retry`, `DELETE …/{uuid}` |
+| Asset और template approval (Step 32) | `/admin/library` | `docs/ASSET_LIBRARY.md` |
 
 ### आँकड़े कैसे गिने जाते हैं
 - **Total users** = customer users (super admins नहीं गिने जाते)
@@ -84,6 +94,27 @@ Request /api/v1/admin/*
 
 ---
 
+## Payment reports — कैसे गिना जाता है (Step 36)
+
+- **Collected** = `subscription_payments.status = success`, `paid_at` range में — manual confirmations + WebsikhPay **live** mode। **Test mode कभी नहीं** (कितने छोड़े, वह गिनती दिखती है)।
+- **Refunded** = `refund_status = processed`, `refunded_at` range में। **Net = Collected − Refunded**।
+- "Under review" (पैसा आया पर plan पर लागू नहीं) और pending refunds revenue में नहीं — अलग दिखते हैं।
+- महीने और तारीखें भारतीय समय (Asia/Kolkata) में; default range = पिछले 12 महीने; ज़्यादा से ज़्यादा 2 साल।
+- CSV: range के सारे live + manual attempts (हर status), Excel-safe (`=`, `+`, `-`, `@` से शुरू होने वाले cells के आगे `'`)। Export audit होता है।
+
+## System monitoring (Step 36)
+
+| Check | कैसे |
+|---|---|
+| Database / Cache / Queue | असली connection + probe; queue में कितने jobs |
+| Scheduler | हर मिनट `monitor-heartbeat` cache में समय लिखता है; 5 मिनट से पुराना = problem, कभी नहीं = warning |
+| Failed jobs | `failed_jobs` table; Retry = `queue:retry`, Remove = delete (दोनों audit) |
+| Storage / Disk / Debug / Mail / Log file | writable, खाली जगह, production में debug on या mail `log` = चेतावनी |
+
+- **Logs**: `storage/logs` की सबसे नई `laravel*.log` का आख़िरी ~2 MB पढ़ा जाता है (बड़ी file पर भी तेज़); default "warnings and above", 100 entries।
+- **Secrets कभी नहीं दिखते**: logs, exceptions, webhook / API errors में `access_token=…`, `password=…`, `Bearer …`, Meta `EAA…`, `sk_live_…`, JWT → `••••••` (`App\Support\Monitoring\SecretMasker`)। WhatsApp page पर access token नहीं भेजा जाता।
+- सब असली data — जो पता नहीं (जैसे scheduler कभी नहीं चला) वह साफ़ "warning" लिखा आता है, अंदाज़ा नहीं।
+
 ## Database में बदलाव (क्यों)
 
 **एक नई table: `system_settings`** (`key`, JSON `value`, `updated_by`)।
@@ -111,6 +142,10 @@ php artisan migrate
 | `admin.user.status_changed` | user disable/enable (+ reason) |
 | `admin.plan.created` / `admin.plan.updated` | plan बना / बदला (सिर्फ़ बदले fields) |
 | `admin.settings.updated` | settings बदलीं (पुरानी + नई value) |
+| `admin.login_blocked_ip` | allowlist से बाहर के IP से admin login की कोशिश |
+| `admin.reports.payments_exported` | payment CSV export (range) |
+| `admin.system.job_retried` / `admin.system.job_deleted` | failed job retry / हटाया |
+| `admin.billing.refund_*`, `billing.*` | refunds और payments — `docs/BILLING.md` |
 
 Audit logs append-only हैं: update/delete करने पर exception आता है। अगर किसी log में `password`, `token`, `secret`, `credentials` या `api_key` जैसी key हो, तो API उसकी value `••••••` कर देता है।
 
@@ -145,6 +180,12 @@ php artisan test
 
 ## आगे के लिए सुझाव (अभी नहीं बना)
 
-- Super admin के लिए **2FA** (columns पहले से `users` table में हैं)
+- Super admin के लिए **2FA** (columns पहले से `users` table में हैं) — अभी idle timeout + optional IP allowlist है
 - "Login as business" (impersonation): `audit_logs.impersonator_id` column तैयार है
 - Payment gateway से असली billing (अभी plan change सिर्फ़ record है)
+
+---
+
+## Step 36 — Database
+
+कोई नई table या column नहीं। Scheduler heartbeat cache में रहता है। Tests: `tests/Feature/Admin/AdminOperationsTest.php` (19)। पूरी suite: **480/480 pass**।
