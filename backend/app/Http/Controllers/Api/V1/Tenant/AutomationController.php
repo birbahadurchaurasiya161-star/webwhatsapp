@@ -13,6 +13,7 @@ use App\Models\WhatsappTemplate;
 use App\Services\Automation\AutomationActions;
 use App\Services\Automation\AutomationEngine;
 use App\Services\Automation\BusinessHours;
+use App\Services\Automation\FlowRunner;
 use App\Services\WhatsApp\WhatsAppTemplateService;
 use App\Support\Audit;
 use App\Support\Inbox\InboxMembers;
@@ -33,6 +34,9 @@ use Illuminate\Validation\ValidationException;
  *  PATCH  /automations/{id}/status     {is_active}
  *  DELETE /automations/{id}
  *  GET    /automations/logs?automation=&status=&trigger=   चलने का log (automations.view)
+ *
+ * Visual flow builder: body में `graph` {nodes, edges} भेजो → definition_version 2 (FlowRunner);
+ * `actions` तब graph के action nodes से बनते हैं। graph के बिना = पुराना simple rule (v1)।
  */
 class AutomationController extends Controller
 {
@@ -45,6 +49,15 @@ class AutomationController extends Controller
         'no_customer_reply' => ['send_text', 'send_template', 'create_task'],
         'lead_created' => ['assign_lead', 'send_template', 'create_task'],
     ];
+
+    private const MAX_NODES = 50;
+
+    private const MAX_FLOW_ACTIONS = 20;
+
+    private const MAX_WAIT_MINUTES = 43200;   // 30 दिन
+
+    /** "Message contains" condition सिर्फ़ उन triggers पर जहाँ customer का message हो */
+    private const MESSAGE_TRIGGERS = ['keyword', 'welcome', 'outside_hours', 'unanswered'];
 
     public function __construct(private readonly WhatsAppTemplateService $templates) {}
 
@@ -63,6 +76,7 @@ class AutomationController extends Controller
                 'stop_words' => AutomationEngine::STOP_WORDS,
                 'start_words' => AutomationEngine::START_WORDS,
                 'max_per_hour' => AutomationActions::MAX_PER_HOUR,
+                'flow' => ['conditions' => FlowRunner::CONDITIONS, 'max_nodes' => self::MAX_NODES, 'max_actions' => self::MAX_FLOW_ACTIONS, 'max_wait_minutes' => self::MAX_WAIT_MINUTES],
                 'timezone' => app(CurrentTenant::class)->get()?->timezone ?? 'UTC',
                 // Builder options सिर्फ़ manage वालों को
                 ...($manage ? $this->options() : []),
@@ -140,7 +154,7 @@ class AutomationController extends Controller
         $this->require($request->user(), 'automations.view');
         $f = $request->validate([
             'automation' => ['nullable', 'string', 'max:40'],
-            'status' => ['nullable', 'in:succeeded,partial,skipped,failed'],
+            'status' => ['nullable', 'in:succeeded,partial,skipped,failed,waiting'],
             'trigger' => ['nullable', 'string', 'max:30'],
         ]);
 
@@ -177,6 +191,7 @@ class AutomationController extends Controller
     /** @return array<string, mixed> */
     private function validated(Request $request, ?Automation $existing = null): array
     {
+        $isFlow = is_array($request->input('graph'));
         $base = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:500'],
@@ -185,14 +200,20 @@ class AutomationController extends Controller
             'stop_processing' => ['nullable', 'boolean'],
             'cooldown_minutes' => ['nullable', 'integer', 'min:0', 'max:43200'],
             'conditions' => ['nullable', 'array'],
-            'actions' => ['required', 'array', 'min:1', 'max:10'],
-            'actions.*' => ['required', 'array'],
-            'actions.*.type' => ['required', 'string'],
+            ...($isFlow
+                ? ['graph' => ['required', 'array']]
+                : [
+                    'actions' => ['required', 'array', 'min:1', 'max:10'],
+                    'actions.*' => ['required', 'array'],
+                    'actions.*.type' => ['required', 'string'],
+                ]),
         ]);
         $trigger = $base['trigger'];
         $conditions = $this->conditions($trigger, (array) ($base['conditions'] ?? []));
         // validate() nested keys में से सिर्फ़ validated (type) लौटाता है — पूरे action यहाँ से, नीचे field-by-field जाँच
-        $actions = $this->actions($trigger, (array) $request->input('actions'));
+        [$graph, $actions] = $isFlow
+            ? $this->graph($trigger, (array) $request->input('graph'))
+            : [null, $this->actions($trigger, (array) $request->input('actions'))];
 
         return [
             'name' => $base['name'],
@@ -204,6 +225,8 @@ class AutomationController extends Controller
             'cooldown_minutes' => $base['cooldown_minutes'] ?? $existing?->cooldown_minutes ?? (in_array($trigger, ['keyword', 'outside_hours'], true) ? 60 : 0),
             'conditions' => $conditions,
             'actions' => $actions,
+            'graph' => $graph,
+            'definition_version' => $graph ? 2 : 1,
         ];
     }
 
@@ -286,6 +309,149 @@ class AutomationController extends Controller
         }
 
         return $out;
+    }
+
+    /**
+     * Flow graph जाँचना: एक trigger ("trigger"), हर node trigger से जुड़ा, कोई loop नहीं,
+     * हर port से एक ही रास्ता, node settings वही नियम जो simple rules के।
+     * Errors: `graph` / `nodes.{id}` / `nodes.{id}.{field}`; action settings `actions.{i}.*`
+     * (i = graph में action nodes का क्रम)।
+     *
+     * @return array{0: array<string, mixed>, 1: list<array<string, mixed>>}
+     */
+    private function graph(string $trigger, array $graph): array
+    {
+        $rawNodes = array_values((array) ($graph['nodes'] ?? []));
+        $rawEdges = array_values((array) ($graph['edges'] ?? []));
+        if (count($rawNodes) < 2 || count($rawNodes) > self::MAX_NODES || count($rawEdges) > self::MAX_NODES * 2) {
+            $this->fail('graph', 'A flow needs a trigger and at least one step (up to '.self::MAX_NODES.' steps).');
+        }
+
+        $nodes = [];
+        foreach ($rawNodes as $n) {
+            $id = (string) ($n['id'] ?? '');
+            $type = (string) ($n['type'] ?? '');
+            if (! preg_match('/^[A-Za-z0-9_-]{1,40}$/', $id) || isset($nodes[$id])) {
+                $this->fail('graph', 'Every step needs its own id.');
+            }
+            if (! in_array($type, ['trigger', 'action', 'condition', 'wait'], true) || ($type === 'trigger') !== ($id === 'trigger')) {
+                $this->fail("nodes.{$id}", 'Unknown step type.');
+            }
+            $nodes[$id] = [
+                'id' => $id,
+                'type' => $type,
+                'config' => is_array($n['config'] ?? null) ? $n['config'] : [],
+                'position' => [
+                    'x' => round(max(-100000, min(100000, (float) ($n['position']['x'] ?? 0)))),
+                    'y' => round(max(-100000, min(100000, (float) ($n['position']['y'] ?? 0)))),
+                ],
+            ];
+        }
+        if (! isset($nodes['trigger'])) {
+            $this->fail('graph', 'The flow needs its trigger step.');
+        }
+
+        // Edges: सही ports, हर port से एक ही रास्ता
+        $ports = ['trigger' => ['next'], 'action' => ['next'], 'wait' => ['next'], 'condition' => ['yes', 'no']];
+        $edges = [];
+        foreach ($rawEdges as $e) {
+            $from = (string) ($e['from'] ?? '');
+            $to = (string) ($e['to'] ?? '');
+            $port = (string) ($e['port'] ?? 'next');
+            if (! isset($nodes[$from], $nodes[$to]) || $to === 'trigger' || $from === $to || ! in_array($port, $ports[$nodes[$from]['type']], true)) {
+                $this->fail('graph', 'One of the connections is not valid. Remove it and connect the steps again.');
+            }
+            if (isset($edges["{$from}:{$port}"])) {
+                $this->fail("nodes.{$from}", 'Each output can lead to only one next step.');
+            }
+            $edges["{$from}:{$port}"] = ['from' => $from, 'to' => $to, 'port' => $port];
+        }
+        $next = [];
+        foreach ($edges as $edge) {
+            $next[$edge['from']][] = $edge['to'];
+        }
+        if (empty($next['trigger'])) {
+            $this->fail('nodes.trigger', 'Connect the trigger to the first step.');
+        }
+
+        // Loop नहीं + हर step trigger से पहुँचे (DFS)
+        $state = [];
+        $visit = function (string $id) use (&$visit, &$state, $next): void {
+            $state[$id] = 'open';
+            foreach ($next[$id] ?? [] as $to) {
+                if (($state[$to] ?? null) === 'open') {
+                    $this->fail("nodes.{$to}", 'Steps cannot loop back to an earlier step.');
+                }
+                if (! isset($state[$to])) {
+                    $visit($to);
+                }
+            }
+            $state[$id] = 'done';
+        };
+        $visit('trigger');
+        foreach ($nodes as $id => $node) {
+            if (! isset($state[$id])) {
+                $this->fail("nodes.{$id}", 'This step is not connected to the flow. Connect it or delete it.');
+            }
+        }
+
+        // Node settings
+        $actionIds = [];
+        foreach ($nodes as $id => $node) {
+            $c = $node['config'];
+            switch ($node['type']) {
+                case 'trigger':
+                    $nodes[$id]['config'] = [];
+                    break;
+                case 'action':
+                    $actionIds[] = $id;
+                    break;
+                case 'wait':
+                    $minutes = (int) ($c['minutes'] ?? 0);
+                    if ($minutes < 1 || $minutes > self::MAX_WAIT_MINUTES) {
+                        $this->fail("nodes.{$id}.minutes", 'Wait between 1 minute and 30 days.');
+                    }
+                    $nodes[$id]['config'] = ['minutes' => $minutes];
+                    break;
+                case 'condition':
+                    $nodes[$id]['config'] = $this->conditionNode($trigger, $id, $c);
+                    break;
+            }
+        }
+        if (! $actionIds || count($actionIds) > self::MAX_FLOW_ACTIONS) {
+            $this->fail('graph', 'Add between 1 and '.self::MAX_FLOW_ACTIONS.' actions to the flow.');
+        }
+        $actions = $this->actions($trigger, array_map(fn ($id) => $nodes[$id]['config'], $actionIds));
+        foreach ($actionIds as $i => $id) {
+            $nodes[$id]['config'] = $actions[$i];
+        }
+
+        return [['nodes' => array_values($nodes), 'edges' => array_values($edges)], $actions];
+    }
+
+    /** @return array<string, mixed> */
+    private function conditionNode(string $trigger, string $id, array $c): array
+    {
+        $kind = (string) ($c['kind'] ?? '');
+        if (! array_key_exists($kind, FlowRunner::CONDITIONS)) {
+            $this->fail("nodes.{$id}.kind", 'Choose what to check.');
+        }
+        if ($kind === 'message_contains' && ! in_array($trigger, self::MESSAGE_TRIGGERS, true)) {
+            $this->fail("nodes.{$id}.kind", 'This trigger has no customer message to check.');
+        }
+
+        try {
+            return match ($kind) {
+                'message_contains' => ['kind' => $kind, ...array_intersect_key($this->conditions('keyword', $c), array_flip(['keywords', 'match']))],
+                'business_hours' => ['kind' => $kind, ...array_intersect_key($this->conditions('outside_hours', $c), array_flip(['timezone', 'days']))],
+                default => ['kind' => $kind],
+            };
+        } catch (ValidationException $e) {
+            // conditions.keywords → nodes.{id}.keywords
+            throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(
+                fn ($messages, $key) => [preg_replace('/^conditions\./', "nodes.{$id}.", (string) $key) => $messages],
+            )->all());
+        }
     }
 
     /** @return list<array<string, mixed>> */
@@ -465,6 +631,8 @@ class AutomationController extends Controller
             'trigger' => $a->trigger,
             'conditions' => $a->conditions ?? (object) [],
             'actions' => $a->actions ?? [],
+            'definition_version' => $a->definition_version,
+            'graph' => $a->definition_version >= 2 ? $a->graph : null,
             'is_active' => $a->is_active,
             'priority' => $a->priority,
             'stop_processing' => $a->stop_processing,

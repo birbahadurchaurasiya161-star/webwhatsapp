@@ -42,6 +42,7 @@ class AutomationEngine
 
     public function __construct(
         private readonly AutomationActions $actions,
+        private readonly FlowRunner $flows,
         private readonly CurrentTenant $current,
     ) {}
 
@@ -57,7 +58,7 @@ class AutomationEngine
         if (! $conversation || ! $contact) {
             return;
         }
-        $text = $this->normalize($message->body);
+        $text = self::normalizeText($message->body);
 
         // 1. Opt-out / opt-in keywords — हर rule से पहले
         if ($text !== null && in_array($text, self::STOP_WORDS, true)) {
@@ -80,7 +81,7 @@ class AutomationEngine
             }
             $ctx->trigger = $automation->trigger;
             $run = $this->run($automation, "msg:{$message->id}", $ctx);
-            if ($run && in_array($run->status, ['succeeded', 'partial'], true) && $automation->stop_processing) {
+            if ($run && in_array($run->status, ['succeeded', 'partial', 'waiting'], true) && $automation->stop_processing) {
                 break;   // एक message पर एक ही जवाब (बाकी कम priority वाले नहीं)
             }
         }
@@ -100,7 +101,7 @@ class AutomationEngine
                 continue;
             }
             $run = $this->run($automation, "lead:{$lead->id}", $ctx);
-            if ($run && in_array($run->status, ['succeeded', 'partial'], true) && $automation->stop_processing) {
+            if ($run && in_array($run->status, ['succeeded', 'partial', 'waiting'], true) && $automation->stop_processing) {
                 break;
             }
         }
@@ -186,7 +187,7 @@ class AutomationEngine
         // Cooldown: इसी contact पर हाल में चला हो
         $cooling = $automation->cooldown_minutes > 0 && $ctx->contact && AutomationRun::query()
             ->where('automation_id', $automation->id)->where('contact_id', $ctx->contact->id)
-            ->whereIn('status', ['succeeded', 'partial'])
+            ->whereIn('status', ['succeeded', 'partial', 'waiting'])
             ->where('created_at', '>=', now()->subMinutes($automation->cooldown_minutes))
             ->exists();
 
@@ -201,26 +202,22 @@ class AutomationEngine
         }
 
         try {
-            $results = $this->actions->run($automation, $ctx);
+            // v2 = visual flow (graph), v1 = सीधी list of actions
+            $results = $automation->definition_version >= 2 && $automation->graph
+                ? $this->flows->start($automation, $ctx, $run)
+                : $this->actions->run($automation, $ctx);
         } catch (Throwable $e) {
             report($e);
             $results = [['type' => 'engine', 'status' => 'failed', 'detail' => 'Unexpected error while running the automation.']];
         }
 
-        $statuses = array_column($results, 'status');
-        $status = match (true) {
-            $statuses === [] => 'skipped',
-            ! array_diff($statuses, ['done']) => 'succeeded',
-            in_array('done', $statuses, true) => 'partial',
-            in_array('failed', $statuses, true) => 'failed',
-            default => 'skipped',
-        };
+        [$status, $reason] = AutomationRun::summarize($results);
         $run->forceFill([
             'status' => $status,
             'results' => $results,
             'conversation_id' => $ctx->conversation?->id,   // action ने नई chat / lead बनाई हो
             'lead_id' => $ctx->lead?->id,
-            'reason' => $status === 'succeeded' ? null : mb_strimwidth((string) collect($results)->firstWhere('status', '!=', 'done')['detail'], 0, 500, '…'),
+            'reason' => $reason,
         ])->save();
 
         Automation::query()->whereKey($automation->id)->update([
@@ -241,7 +238,7 @@ class AutomationEngine
         }
 
         return match ($automation->trigger) {
-            'keyword' => $text !== null && $this->keywordMatches($c, $text),
+            'keyword' => $text !== null && self::keywordMatches($c, $text),
             'welcome' => $this->isWelcome($c, $message),
             'outside_hours' => ! BusinessHours::isOpen($c, (string) (Tenant::query()->whereKey($automation->tenant_id)->value('timezone') ?: 'UTC')),
             default => false,
@@ -249,10 +246,10 @@ class AutomationEngine
     }
 
     /** @param  array<string, mixed>  $c */
-    private function keywordMatches(array $c, string $text): bool
+    public static function keywordMatches(array $c, string $text): bool
     {
         foreach ((array) ($c['keywords'] ?? []) as $keyword) {
-            $k = $this->normalize((string) $keyword);
+            $k = self::normalizeText((string) $keyword);
             if ($k === null) {
                 continue;
             }
@@ -326,7 +323,7 @@ class AutomationEngine
     }
 
     /** lowercase, extra spaces / किनारे के विराम-चिह्न हटाकर */
-    private function normalize(?string $text): ?string
+    public static function normalizeText(?string $text): ?string
     {
         if ($text === null) {
             return null;

@@ -2,6 +2,7 @@ import { api, ensureCsrfCookie } from "@/lib/api";
 import type {
   Automation,
   AutomationDraft,
+  AutomationGraph,
   AutomationList,
   AutomationLogPage,
 } from "@/types/automation";
@@ -28,6 +29,20 @@ export const automationService = {
       `/automations/${id}`,
       draft,
     );
+    return data.data;
+  },
+
+  /** Visual flow: same draft fields, plus the graph (actions are derived server-side) */
+  async saveFlow(
+    id: string | null,
+    draft: Omit<AutomationDraft, "actions">,
+    graph: AutomationGraph,
+  ): Promise<Automation> {
+    await ensureCsrfCookie();
+    const body = { ...draft, graph };
+    const { data } = id
+      ? await api.put<{ data: Automation }>(`/automations/${id}`, body)
+      : await api.post<{ data: Automation }>("/automations", body);
     return data.data;
   },
 

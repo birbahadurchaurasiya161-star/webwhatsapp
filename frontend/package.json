@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@xyflow/react": "^12.12.1",
     "axios": "^1.22.0",
     "laravel-echo": "^2.6.3",
     "lucide-static": "^1.89.0",

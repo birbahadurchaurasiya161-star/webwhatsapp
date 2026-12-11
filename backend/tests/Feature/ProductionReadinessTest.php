@@ -34,3 +34,9 @@ it('passes the blocking production checks when configured safely', function () {
     $this->artisan('app:production-check')->assertSuccessful();
     app()->detectEnvironment(fn () => 'testing');
 });
+
+it('does not put the API-only content policy on HTML pages', function () {
+    $this->get('/')->assertOk()
+        ->assertHeader('X-Frame-Options', 'DENY')
+        ->assertHeaderMissing('Content-Security-Policy');
+});

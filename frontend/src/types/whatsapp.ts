@@ -47,6 +47,8 @@ export interface WhatsAppSetup {
   app_secret_set: boolean;
   webhook_verify_token_set: boolean;
   embedded_signup_configured: boolean;
+  /** Public Meta values for the Embedded Signup popup (no secrets) */
+  embedded_signup_config_id: string | null;
   graph_version: string;
   required_permissions: string[];
   webhooks_ready: boolean;

@@ -11,7 +11,9 @@ use App\Models\WhatsappAccount;
 use App\Models\WhatsappNumber;
 use App\Notifications\WhatsAppReconnectRequired;
 use App\Services\Billing\Entitlements;
+use App\Services\WhatsApp\Data\ConnectedAccount;
 use App\Services\WhatsApp\Data\NumberSnapshot;
+use App\Services\WhatsApp\Data\OnboardingPayload;
 use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -20,6 +22,7 @@ use Illuminate\Validation\ValidationException;
  * WhatsApp Cloud API connection — हर tenant के अपने WABA + numbers।
  *
  *  connect      token (Meta developer test setup / system user) → provider पर जाँच → save (token encrypted)
+ *  connectViaSignup  Embedded Signup popup का code → business integration token → वही जाँच → save
  *  reconnect    वही WABA, नया token
  *  healthCheck  token valid? permissions? account review? numbers की quality / limit / status
  *  disconnect   webhooks बंद + token DB से मिटाना + numbers disconnected (पुरानी chats रहती हैं)
@@ -51,6 +54,35 @@ class WhatsAppConnectionService
 
         $connected = $this->guard(fn () => $this->logger->during('connect', $existing?->id, fn () => $provider->connectWithToken($accessToken, $wabaId, array_filter([$phoneNumberId]))));
 
+        return $this->persist($tenant, $user, $connected, $existing, 'manual');
+    }
+
+    /**
+     * Embedded Signup: popup ने जो WABA / number ids भेजे, वे token के granted ids से मिलाए जाते हैं
+     * (provider में) — browser से आए ids पर अंधा भरोसा नहीं।
+     */
+    public function connectViaSignup(Tenant $tenant, User $user, OnboardingPayload $payload): WhatsappAccount
+    {
+        $provider = $this->providers->make();
+        if (! $provider->isConfigured() || blank(config('whatsapp.meta.embedded_signup_config_id'))) {
+            throw ValidationException::withMessages(['whatsapp' => 'WhatsApp self-service signup is not set up on this platform yet. Please contact support.']);
+        }
+
+        // Code एक बार चलता है (~30 सेकंड) — पहले exchange, फिर असली WABA id से workspace जाँच
+        $connected = $this->guard(fn () => $this->logger->during('embedded_signup', null, fn () => $provider->completeSignup($payload)));
+
+        $existing = WhatsappAccount::withoutTenantScope()->withTrashed()->where('waba_id', $connected->account->wabaId)->first();
+        if ($existing && $existing->tenant_id !== $tenant->getKey()) {
+            throw ValidationException::withMessages(['whatsapp' => 'This WhatsApp Business Account is already connected to another workspace.']);
+        }
+
+        return $this->persist($tenant, $user, $connected, $existing, 'embedded_signup');
+    }
+
+    private function persist(Tenant $tenant, User $user, ConnectedAccount $connected, ?WhatsappAccount $existing, string $method): WhatsappAccount
+    {
+        $provider = $this->providers->make();
+
         // Plan की WhatsApp number limit — सिर्फ़ वे numbers गिनें जो इस workspace में अभी चालू नहीं हैं (docs/BILLING.md)
         $alreadyCounted = WhatsappNumber::query()->where('status', '!=', WhatsappNumberStatus::Disconnected->value)->pluck('phone_number_id')->all();
         $adding = count(array_filter($connected->numbers, fn ($snap) => ! in_array($snap->phoneNumberId, $alreadyCounted, true)));
@@ -58,7 +90,7 @@ class WhatsAppConnectionService
             app(Entitlements::class)->assertCanAdd($tenant, 'max_whatsapp_numbers', $adding, 'whatsapp');
         }
 
-        $account = DB::transaction(function () use ($connected, $existing, $tenant, $user, $provider) {
+        $account = DB::transaction(function () use ($connected, $existing, $tenant, $user, $provider, $method) {
             $account = $existing ?? new WhatsappAccount;
             if ($account->trashed()) {
                 $account->restore();
@@ -67,7 +99,7 @@ class WhatsAppConnectionService
             $account->fill([
                 ...$connected->account->toAttributes(),
                 'provider' => $provider->key(),
-                'connection_method' => 'manual',
+                'connection_method' => $method,
                 'access_token' => $connected->accessToken,
                 'token_type' => $connected->tokenType,
                 'token_expires_at' => $connected->expiresAt,

@@ -6,7 +6,7 @@
 > अभी बना: **manual connection** (Meta developer test setup / system user token)।
 > Webhooks (C) Step 24 में बने — [WHATSAPP_WEBHOOKS.md](WHATSAPP_WEBHOOKS.md)।
 > Messaging (D) Step 25 में — [WHATSAPP_MESSAGING.md](WHATSAPP_MESSAGING.md); Templates Step 26 में — [WHATSAPP_TEMPLATES.md](WHATSAPP_TEMPLATES.md)।
-> On hold (user के कहने पर): Embedded Signup (B), Campaigns।
+> Embedded Signup (B) — Step 38 में बना (नीचे §11)। Campaigns — [WHATSAPP_CAMPAIGNS.md](WHATSAPP_CAMPAIGNS.md)।
 
 ---
 
@@ -121,7 +121,7 @@ UI: **API logs** modal (Errors only filter)। Meta support से बात क
 
 ## 10. (अलग से) Customer Self-Service: Embedded Signup + Tech Provider
 
-Manual token तरीका **हमारे अपने** test / own WABA के लिए ठीक है। SaaS customers से token copy-paste करवाना सही नहीं — इसके लिए Meta का **Embedded Signup** है (Phase B, **on hold**)।
+Manual token तरीका **हमारे अपने** test / own WABA के लिए ठीक है। SaaS customers से token copy-paste करवाना सही नहीं — इसके लिए Meta का **Embedded Signup** है (Step 38 में बना — §11)।
 
 **Embedded Signup कैसे चलता है:** customer "Connect WhatsApp" दबाता है → Meta popup में login → अपना Business portfolio / WABA / number चुनता या बनाता है → OTP से number verify → हमें `code` + WABA ID + phone number ID मिलते हैं → backend code को business integration token में बदलता है (`completeSignup()` — provider layer में पहले से है)।
 
@@ -136,3 +136,31 @@ Manual token तरीका **हमारे अपने** test / own WABA �
 8. Limits: नए customers शुरू में Meta के messaging limit tiers और ~2 phone numbers की सीमा में; business verification के बाद बढ़ते हैं।
 
 इनमें से हर approval Meta देता है; हमारा code तब तक "not available yet" दिखाता है जब तक config set न हो, और customer के account / number का जो status Meta बताए वही दिखाता है।
+
+---
+
+## 11. Embedded Signup — कैसे बना (Step 38)
+
+```
+Integrations → "Connect with Facebook"  (सिर्फ़ तब दिखता है जब META_APP_ID, META_APP_SECRET और
+                                          WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID set हों)
+  → Meta का official JS SDK (connect.facebook.net) → FB.login({config_id, response_type:'code'})
+  → popup: business portfolio / WABA / number + OTP (सब Meta के अंदर)
+  → browser को मिलता है: one-time code (~30 सेकंड) + postMessage {waba_id, phone_number_id} (सिर्फ़ facebook.com origin से माना जाता है)
+POST /api/v1/whatsapp-accounts/signup {code, waba_id?, phone_number_id?}   (whatsapp.manage, throttle 10/min)
+  → backend: code → business integration token (app secret सिर्फ़ server पर)
+  → debug_token: हमारा app? valid? दोनों permissions? WABA token पर granted है? (browser के ids पर अंधा भरोसा नहीं)
+  → WABA दूसरे workspace में पहले से जुड़ा → 422 (tenant isolation)
+  → plan की number limit → save (token encrypted, connection_method = embedded_signup) → webhooks subscribe
+  → audit: integration.whatsapp.connected {method: embedded_signup}
+फिर हर नया number: "Register" (6-digit PIN) → Cloud API पर चालू
+```
+
+**Platform owner को एक बार करना है** (Meta की approvals — हम मान कर नहीं चलते, ऊपर §10):
+1. Meta app → WhatsApp product + Tech Provider onboarding, Business Verification, App Review (दोनों permissions)।
+2. Facebook Login for Business → **Configuration** बनाएँ (WhatsApp Embedded Signup) → उसका ID `.env` में `WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID`।
+3. App settings → **Allowed domains for the JavaScript SDK** और Valid OAuth redirect में frontend domain (`https://app.example.com`)। FB.login के लिए page HTTPS पर हो।
+4. `php artisan optimize` (config cache)।
+
+कुछ भी set न हो → button नहीं दिखता, पुराना "Use access token" तरीका रहता है; API सीधे बुलाने पर साफ़ 422 ("not set up on this platform yet")।
+Tests: `tests/Feature/WhatsApp/WhatsAppConnectionTest.php` (code exchange, granted WABA जाँच, दूसरे workspace का WABA, agent को मना, config न होने पर)।

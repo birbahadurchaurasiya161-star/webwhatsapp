@@ -70,7 +70,9 @@ export function DashboardLayout() {
   const { session, logout } = useAuth()
   const navigate = useNavigate()
   // Design editor पूरी चौड़ाई लेता है (canvas + panels)
-  const fullBleed = useMatch('/designs/:id') !== null
+  const designEditor = useMatch('/designs/:id') !== null
+  const flowBuilder = useMatch('/automation/flow/:id') !== null
+  const fullBleed = designEditor || flowBuilder
   const [menuOpen, setMenuOpen] = useState(false)
   const [userOpen, setUserOpen] = useState(false)
 

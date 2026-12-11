@@ -8,6 +8,7 @@ use App\Models\Tenant;
 use App\Models\WhatsappAccount;
 use App\Models\WhatsappApiLog;
 use App\Models\WhatsappNumber;
+use App\Services\WhatsApp\Data\OnboardingPayload;
 use App\Services\WhatsApp\ProviderRegistry;
 use App\Services\WhatsApp\WhatsAppConnectionService;
 use App\Support\Audit;
@@ -70,6 +71,29 @@ class WhatsappAccountController extends Controller
 
         $account = $this->connections->connect($this->tenant(), $request->user(), $data['waba_id'], $data['access_token'], $data['phone_number_id'] ?? null);
         Audit::record($request, 'integration.whatsapp.connected', $account, $this->tenant()->getKey(), null, ['waba_id' => $account->waba_id, 'numbers' => $account->numbers->count()]);
+
+        return $this->result($account->wasRecentlyCreated ? 'WhatsApp Business Account connected.' : 'WhatsApp Business Account connected again.', 201);
+    }
+
+    /**
+     * Embedded Signup popup पूरा होने पर: { code, waba_id?, phone_number_id? } (Meta JS SDK + postMessage)।
+     * Number को Cloud API पर चालू करने के लिए उसके बाद "Register" (6-digit PIN) — वही मौजूदा endpoint।
+     */
+    public function signup(Request $request): JsonResponse
+    {
+        Gate::authorize('manage', WhatsappAccount::class);
+        $data = $request->validate([
+            'code' => ['required', 'string', 'min:10', 'max:2048'],
+            'waba_id' => ['nullable', 'string', 'regex:/^\d{5,25}$/'],
+            'phone_number_id' => ['nullable', 'string', 'regex:/^\d{5,25}$/'],
+        ]);
+
+        $account = $this->connections->connectViaSignup($this->tenant(), $request->user(), new OnboardingPayload(
+            code: $data['code'],
+            wabaId: $data['waba_id'] ?? null,
+            phoneNumberIds: array_values(array_filter([$data['phone_number_id'] ?? null])),
+        ));
+        Audit::record($request, 'integration.whatsapp.connected', $account, $this->tenant()->getKey(), null, ['waba_id' => $account->waba_id, 'numbers' => $account->numbers->count(), 'method' => 'embedded_signup']);
 
         return $this->result($account->wasRecentlyCreated ? 'WhatsApp Business Account connected.' : 'WhatsApp Business Account connected again.', 201);
     }
@@ -179,6 +203,8 @@ class WhatsappAccountController extends Controller
             'app_secret_set' => filled(config('services.meta.app_secret')),
             'webhook_verify_token_set' => filled(config('services.meta.webhook_verify_token')),
             'embedded_signup_configured' => filled(config('whatsapp.meta.embedded_signup_config_id')),
+            // Public values (Meta JS SDK popup में browser को चाहिए) — कोई secret नहीं
+            'embedded_signup_config_id' => config('whatsapp.meta.embedded_signup_config_id') ?: null,
             'graph_version' => config('services.meta.graph_version'),
             'required_permissions' => config('whatsapp.meta.required_scopes'),
             'webhooks_ready' => filled(config('services.meta.app_secret')) && filled(config('services.meta.webhook_verify_token')),

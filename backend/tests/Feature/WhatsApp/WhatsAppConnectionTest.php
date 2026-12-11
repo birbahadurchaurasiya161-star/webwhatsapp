@@ -42,6 +42,7 @@ function fakeWaConnection(array $state = []): void
 
         return match ($path) {
             'debug_token' => Http::response(['data' => $debug]),
+            'oauth/access_token' => Http::response(['access_token' => 'EAAG-business-integration-token-0123', 'token_type' => 'bearer']),
             '102030' => Http::response(['id' => '102030', 'name' => 'Asha Interiors', 'currency' => 'INR', 'timezone_id' => '71', 'account_review_status' => 'APPROVED', 'business_verification_status' => 'not_verified', 'owner_business_info' => ['id' => '9988']]),
             '102030/phone_numbers' => Http::response(['data' => $numbers]),
             '102030/subscribed_apps' => Http::response(['success' => true]),
@@ -255,4 +256,50 @@ it('prunes API logs older than 30 days', function () {
     $this->artisan('whatsapp:check-accounts')->assertSuccessful();
 
     expect(WhatsappApiLog::withoutTenantScope()->pluck('endpoint')->all())->toBe(['v23.0/y']);
+});
+
+/*
+| Embedded Signup — popup code → business integration token
+*/
+it('connects through Embedded Signup and checks the shared WABA against the token', function () {
+    config(['whatsapp.meta.embedded_signup_config_id' => 'cfg-123']);
+    fakeWaConnection();
+
+    $res = $this->actingAs($this->owner, 'web')->postJson('/api/v1/whatsapp-accounts/signup', ['code' => 'one-time-code-abc', 'waba_id' => '102030', 'phone_number_id' => '5551001'])
+        ->assertCreated();
+
+    $account = WhatsappAccount::withoutTenantScope()->sole();
+    expect($res->json('data.0'))->toMatchArray(['waba_id' => '102030', 'connection_method' => 'embedded_signup', 'token_type' => 'business_integration'])
+        ->and($account->access_token)->toBe('EAAG-business-integration-token-0123')
+        ->and($account->tenant_id)->toBe($this->shop->id)
+        ->and($res->getContent())->not->toContain('EAAG-business-integration-token-0123');
+    Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'oauth/access_token') && str_contains($r->url(), 'code=one-time-code-abc'));
+    expect(AuditLog::query()->where('event', 'integration.whatsapp.connected')->sole()->new_values)->toMatchArray(['method' => 'embedded_signup']);
+});
+
+it('rejects a WABA id from the popup that the token was not granted', function () {
+    config(['whatsapp.meta.embedded_signup_config_id' => 'cfg-123']);
+    fakeWaConnection();
+
+    $this->actingAs($this->owner, 'web')->postJson('/api/v1/whatsapp-accounts/signup', ['code' => 'one-time-code-abc', 'waba_id' => '999999'])
+        ->assertUnprocessable();
+    expect(WhatsappAccount::withoutTenantScope()->count())->toBe(0);
+});
+
+it('refuses Embedded Signup when it is not configured, for agents, and for WABAs of other workspaces', function () {
+    fakeWaConnection();
+    $this->actingAs($this->owner, 'web')->postJson('/api/v1/whatsapp-accounts/signup', ['code' => 'one-time-code-abc'])
+        ->assertUnprocessable()->assertJsonPath('errors.whatsapp.0', 'WhatsApp self-service signup is not set up on this platform yet. Please contact support.');
+
+    config(['whatsapp.meta.embedded_signup_config_id' => 'cfg-123']);
+    freshBrowser();
+    $this->actingAs($this->agent, 'web')->postJson('/api/v1/whatsapp-accounts/signup', ['code' => 'one-time-code-abc'])->assertForbidden();
+
+    // दूसरे workspace ने यही WABA पहले से जोड़ा है
+    freshBrowser();
+    waConnect($this->actingAs($this->other, 'web'))->assertCreated();
+    freshBrowser();
+    $this->actingAs($this->owner, 'web')->postJson('/api/v1/whatsapp-accounts/signup', ['code' => 'one-time-code-abc'])
+        ->assertUnprocessable()->assertJsonPath('errors.whatsapp.0', 'This WhatsApp Business Account is already connected to another workspace.');
+    expect(WhatsappAccount::withoutTenantScope()->sole()->tenant_id)->toBe($this->otherShop->id);
 });

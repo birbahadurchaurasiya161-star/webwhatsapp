@@ -276,6 +276,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             });
             // WhatsApp Cloud API connection (whatsapp.view / whatsapp.manage)
             Route::post('/whatsapp-accounts', [WhatsappAccountController::class, 'store'])->middleware('throttle:10,1')->name('whatsapp-accounts.store');
+            Route::post('/whatsapp-accounts/signup', [WhatsappAccountController::class, 'signup'])->middleware('throttle:10,1')->name('whatsapp-accounts.signup');
             Route::post('/whatsapp-accounts/{whatsappAccount}/reconnect', [WhatsappAccountController::class, 'reconnect'])->middleware('throttle:10,1')->name('whatsapp-accounts.reconnect');
             Route::post('/whatsapp-accounts/{whatsappAccount}/health-check', [WhatsappAccountController::class, 'healthCheck'])->middleware('throttle:10,1')->name('whatsapp-accounts.health-check');
             Route::get('/whatsapp-accounts/{whatsappAccount}/logs', [WhatsappAccountController::class, 'logs'])->name('whatsapp-accounts.logs');

@@ -21,8 +21,8 @@ class SecurityHeaders
         $headers->set('X-Frame-Options', 'DENY');
         $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
-        // API सिर्फ़ data देता है — कोई script / frame / plugin नहीं
-        if (! $headers->has('Content-Security-Policy')) {
+        // API सिर्फ़ data देता है — कोई script / frame / plugin नहीं (HTML pages पर नहीं, वहाँ inline styles हैं)
+        if ($request->is('api/*') && ! $headers->has('Content-Security-Policy')) {
             $headers->set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
         }
         // HTTPS पर ही HSTS (local http पर नहीं)

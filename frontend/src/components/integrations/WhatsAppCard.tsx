@@ -12,6 +12,10 @@ import { useApiData } from "@/hooks/useApiData";
 import { getErrorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { inputClass } from "@/lib/formStyles";
+import {
+  EmbeddedSignupCancelled,
+  startEmbeddedSignup,
+} from "@/lib/metaEmbeddedSignup";
 import { buttonClass } from "@/lib/uiStyles";
 import { whatsappService } from "@/services/whatsappService";
 import type {
@@ -135,6 +139,36 @@ export function WhatsAppCard({
 
   const setup = data?.setup;
   const canManage = Boolean(data?.canManage);
+  const signupReady = Boolean(
+    setup?.provider_configured &&
+    setup.embedded_signup_configured &&
+    setup.app_id &&
+    setup.embedded_signup_config_id,
+  );
+
+  /** Meta's official Embedded Signup popup → backend code exchange */
+  async function connectWithFacebook() {
+    if (!setup?.app_id || !setup.embedded_signup_config_id) return;
+    setBusy("signup");
+    try {
+      const result = await startEmbeddedSignup({
+        appId: setup.app_id,
+        configId: setup.embedded_signup_config_id,
+        graphVersion: setup.graph_version,
+      });
+      const res = await whatsappService.signup(result);
+      setData((d) => (d ? { ...d, accounts: res.data } : d));
+      onNotice(
+        res.tone ?? "success",
+        `${res.message} Register each new number with a 6-digit PIN to start sending.`,
+      );
+    } catch (e) {
+      if (e instanceof EmbeddedSignupCancelled) onNotice("error", e.message);
+      else onNotice("error", getErrorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   return (
     <Card>
@@ -170,14 +204,27 @@ export function WhatsAppCard({
               Webhook events
             </button>
           )}
-          {canManage && (
+          {canManage && signupReady && (
             <button
               type="button"
               className={buttonClass("primary")}
+              onClick={() => void connectWithFacebook()}
+              disabled={busy !== null}
+            >
+              {busy === "signup" && (
+                <SpinnerIcon className="size-4 animate-spin" />
+              )}
+              Connect with Facebook
+            </button>
+          )}
+          {canManage && (
+            <button
+              type="button"
+              className={buttonClass(signupReady ? "secondary" : "primary")}
               onClick={() => setConnectOpen(true)}
               disabled={!setup?.provider_configured}
             >
-              Connect account
+              {signupReady ? "Use access token" : "Connect account"}
             </button>
           )}
         </div>
@@ -252,6 +299,33 @@ export function WhatsAppCard({
                   </p>
                 </div>
                 <div>
+                  {signupReady && (
+                    <>
+                      <h3 className="font-semibold text-slate-900">
+                        Connect with Facebook (recommended)
+                      </h3>
+                      <ol className="mt-2 mb-4 list-decimal space-y-1 pl-5">
+                        <li>
+                          Click Connect with Facebook and sign in with the
+                          Facebook account that manages your business.
+                        </li>
+                        <li>
+                          Choose or create your business portfolio and WhatsApp
+                          Business Account, then add and verify your number with
+                          the code Meta sends.
+                        </li>
+                        <li>
+                          Back here, register the number with a 6-digit PIN to
+                          start sending messages.
+                        </li>
+                        <li>
+                          Add a payment method for the WhatsApp Business Account
+                          in Meta Business Settings — Meta bills conversations
+                          directly.
+                        </li>
+                      </ol>
+                    </>
+                  )}
                   <h3 className="font-semibold text-slate-900">
                     Connect with the Meta test setup
                   </h3>

@@ -46,6 +46,38 @@ export interface AutomationAction {
   priority?: "low" | "medium" | "high" | "urgent";
 }
 
+export type FlowNodeType = "trigger" | "action" | "condition" | "wait";
+
+export type FlowConditionKind =
+  "message_contains" | "business_hours" | "opted_in" | "window_open";
+
+export interface FlowConditionConfig {
+  kind: FlowConditionKind;
+  keywords?: string[];
+  match?: "contains" | "exact" | "starts_with";
+  timezone?: string | null;
+  days?: Record<string, DayHours>;
+}
+
+export interface FlowGraphNode {
+  id: string;
+  type: FlowNodeType;
+  /** action → AutomationAction, condition → FlowConditionConfig, wait → { minutes } */
+  config: Record<string, unknown>;
+  position: { x: number; y: number };
+}
+
+export interface FlowGraphEdge {
+  from: string;
+  to: string;
+  port: "next" | "yes" | "no";
+}
+
+export interface AutomationGraph {
+  nodes: FlowGraphNode[];
+  edges: FlowGraphEdge[];
+}
+
 export interface Automation {
   id: string;
   name: string;
@@ -53,6 +85,9 @@ export interface Automation {
   trigger: AutomationTrigger;
   conditions: AutomationConditions;
   actions: AutomationAction[];
+  /** 1 = simple rule, 2 = visual flow */
+  definition_version: number;
+  graph: AutomationGraph | null;
   is_active: boolean;
   priority: number;
   stop_processing: boolean;
@@ -86,6 +121,12 @@ export interface AutomationListMeta {
   stop_words: string[];
   start_words: string[];
   max_per_hour: number;
+  flow: {
+    conditions: Record<FlowConditionKind, string>;
+    max_nodes: number;
+    max_actions: number;
+    max_wait_minutes: number;
+  };
   timezone: string;
   templates?: AutomationTemplateOption[];
   members?: { id: string; name: string; inbox: boolean }[];
@@ -114,11 +155,12 @@ export interface AutomationRunLog {
   id: number;
   automation: { id: string; name: string; deleted: boolean } | null;
   trigger: string;
-  status: "succeeded" | "partial" | "skipped" | "failed";
+  status: "succeeded" | "partial" | "skipped" | "failed" | "waiting";
   reason: string | null;
   results: {
     type: string;
-    status: "done" | "skipped" | "failed";
+    status: "done" | "skipped" | "failed" | "info" | "waiting";
+    node?: string;
     detail: string;
   }[];
   contact: { id: string; name: string | null; phone: string | null } | null;

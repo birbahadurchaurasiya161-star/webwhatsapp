@@ -16,6 +16,8 @@ Schedule::command('tasks:send-reminders')->everyMinute()->withoutOverlapping();
 
 // WhatsApp follow-up automations (unanswered / no customer reply) — docs/WHATSAPP_AUTOMATION.md
 Schedule::command('automations:follow-ups')->everyFiveMinutes()->withoutOverlapping();
+// Flow builder के Wait steps — समय पूरा होने पर flow आगे
+Schedule::command('automations:resume-waits')->everyMinute()->withoutOverlapping();
 
 // WhatsApp campaigns — scheduled शुरू करना + sending queue (rate_per_minute) — docs/WHATSAPP_CAMPAIGNS.md
 Schedule::command('campaigns:run')->everyMinute()->withoutOverlapping();

@@ -56,27 +56,38 @@ class AutomationActions
     {
         $results = [];
         foreach ((array) $automation->actions as $action) {
-            $type = (string) ($action['type'] ?? '');
-            try {
-                [$status, $detail] = match ($type) {
-                    'send_text' => $this->sendText($automation, $ctx, $action),
-                    'send_template' => $this->sendTemplate($automation, $ctx, $action),
-                    'assign_conversation' => $this->assignConversation($automation, $ctx, $action),
-                    'create_lead' => $this->createLead($automation, $ctx, $action),
-                    'assign_lead' => $this->assignLead($automation, $ctx, $action),
-                    'create_task' => $this->createTask($ctx, $action),
-                    default => ['failed', "Unknown action “{$type}”."],
-                };
-            } catch (ValidationException $e) {
-                [$status, $detail] = ['failed', collect($e->errors())->flatten()->first() ?? $e->getMessage()];
-            } catch (Throwable $e) {
-                report($e);
-                [$status, $detail] = ['failed', 'Unexpected error: '.mb_strimwidth($e->getMessage(), 0, 200, '…')];
-            }
-            $results[] = ['type' => $type, 'status' => $status, 'detail' => mb_strimwidth($detail, 0, 300, '…')];
+            $results[] = $this->runOne($automation, $ctx, (array) $action);
         }
 
         return $results;
+    }
+
+    /**
+     * एक action (rule की list से या flow के action node से) — वही policy guards।
+     *
+     * @return array{type: string, status: string, detail: string}
+     */
+    public function runOne(Automation $automation, AutomationContext $ctx, array $action): array
+    {
+        $type = (string) ($action['type'] ?? '');
+        try {
+            [$status, $detail] = match ($type) {
+                'send_text' => $this->sendText($automation, $ctx, $action),
+                'send_template' => $this->sendTemplate($automation, $ctx, $action),
+                'assign_conversation' => $this->assignConversation($automation, $ctx, $action),
+                'create_lead' => $this->createLead($automation, $ctx, $action),
+                'assign_lead' => $this->assignLead($automation, $ctx, $action),
+                'create_task' => $this->createTask($ctx, $action),
+                default => ['failed', "Unknown action “{$type}”."],
+            };
+        } catch (ValidationException $e) {
+            [$status, $detail] = ['failed', collect($e->errors())->flatten()->first() ?? $e->getMessage()];
+        } catch (Throwable $e) {
+            report($e);
+            [$status, $detail] = ['failed', 'Unexpected error: '.mb_strimwidth($e->getMessage(), 0, 200, '…')];
+        }
+
+        return ['type' => $type, 'status' => $status, 'detail' => mb_strimwidth($detail, 0, 300, '…')];
     }
 
     // ───────────────────────── WhatsApp messages ─────────────────────────

@@ -46,6 +46,7 @@ import { InstagramCallbackPage } from '@/pages/app/InstagramCallbackPage'
 import { InstagramInboxPage } from '@/pages/app/InstagramInboxPage'
 import { WhatsAppInboxPage } from '@/pages/app/WhatsAppInboxPage'
 import { WhatsAppTemplatesPage } from '@/pages/app/WhatsAppTemplatesPage'
+import { AutomationFlowPage } from '@/pages/app/AutomationFlowPage'
 import { AutomationsPage } from '@/pages/app/AutomationsPage'
 import { ReportsPage } from '@/pages/app/ReportsPage'
 import { AssetLibraryPage } from '@/pages/app/AssetLibraryPage'
@@ -162,6 +163,7 @@ export const router = createBrowserRouter([
       { path: 'inbox', element: <WhatsAppInboxPage /> },
       { path: 'templates', element: <WhatsAppTemplatesPage /> },
       { path: 'automation', element: <AutomationsPage /> },
+      { path: 'automation/flow/:id', element: <AutomationFlowPage /> },
       { path: 'reports', element: <ReportsPage /> },
       { path: 'library', element: <AssetLibraryPage /> },
       { path: 'designs', element: <DesignsPage /> },

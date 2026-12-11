@@ -1,7 +1,7 @@
 # WhatsApp Automation (Step 28)
 
 पहला चरण: **simple rule-based automation** — "जब X हो (trigger) → अगर Y (conditions) → तो Z करो (actions)"।
-दूसरा चरण (बाद में): **visual drag-and-drop builder** — उसका architecture नीचे §Visual builder में।
+दूसरा चरण: **visual drag-and-drop flow builder** — Step 38 में बना (नीचे §Visual flow builder)।
 
 ```
 Meta webhook → message saved ─▶ RunAutomations job (queue, commit के बाद)
@@ -77,7 +77,28 @@ php artisan schedule:work       # automations:follow-ups हर 5 मिनट (
 
 ---
 
-## Visual drag-and-drop builder — architecture (अगला चरण)
+## Visual flow builder (Step 38 — बन गया)
+
+**Automation → "New flow (visual)"** या किसी rule पर **"Open in flow builder"** (`/automation/flow/{id}`)।
+Canvas (React Flow, `@xyflow/react`, MIT): ऊपर से + Action / + Check (yes / no) / + Wait; चुने हुए step के बाद नया step अपने-आप जुड़ता है;
+नीचे के dot से दूसरे step के ऊपर तक drag करके जोड़ें; Delete से हटाएँ; दाएँ panel में settings (वही forms जो simple rules में)।
+
+| Step | क्या | Ports |
+|---|---|---|
+| Trigger | वही 6 triggers + उनकी settings (top-level `trigger`, `conditions`) | next |
+| Action | वही 6 actions — `AutomationActions::runOne`, वही policy guards | next |
+| Check | `message_contains` (keywords), `business_hours`, `opted_in`, `window_open` | yes / no |
+| Wait | 1 मिनट – 30 दिन; `automations:resume-waits` (हर मिनट) आगे चलाता है | next |
+
+- Save: `POST/PUT /api/v1/automations` में `graph {nodes, edges}` → `definition_version = 2`; `actions` graph के action nodes से (enable पर template जाँच वही)।
+  Server जाँच: एक trigger, हर step trigger से जुड़ा, कोई loop नहीं, हर output से एक ही रास्ता, max 50 steps / 20 actions, "Message contains" सिर्फ़ message वाले triggers पर।
+  Errors `nodes.{id}[.field]` / `actions.{i}.*` → canvas पर वही step लाल।
+- Run status नया: `waiting` (wait step पर रुका)। Resume पर: automation बंद / delete / plan में feature नहीं / customer ने STOP भेजा → आगे कुछ नहीं, log में कारण।
+- Log results में `node` id; Check के नतीजे `info` ("… → Yes") — run status में गिने नहीं जाते।
+- नई table `automation_flow_waits` (क्यों: run बीच में रुककर बाद में वहीं से चले — `automation_runs` एक-बार का log है)। unique `(automation_run_id, node_id)` — दोबारा resume नहीं।
+- Simple form से save करने पर automation फिर v1 (graph हटता है)।
+
+### मूल architecture (reference)
 
 **लक्ष्य:** वही engine और वही policy guards; सिर्फ़ "rule" की जगह graph (flow)।
 

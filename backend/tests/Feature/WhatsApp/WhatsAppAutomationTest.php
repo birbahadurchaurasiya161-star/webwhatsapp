@@ -265,3 +265,114 @@ it('runs end to end from a signed Meta webhook, once even if Meta delivers it tw
     $replies = Message::withoutTenantScope()->where('tenant_id', $this->shop->id)->where('direction', 'outbound')->get();
     expect($replies)->toHaveCount(1)->and($replies[0]->body)->toBe('Our prices: …');
 });
+
+/*
+|--------------------------------------------------------------------------
+| Visual flow builder (definition_version 2)
+|--------------------------------------------------------------------------
+*/
+
+function auFlow($test, string $trigger, array $conditions, array $nodes, array $edges, array $extra = []): Automation
+{
+    $graph = ['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'config' => [], 'position' => ['x' => 0, 'y' => 0]], ...$nodes], 'edges' => $edges];
+    $actions = array_values(array_map(fn ($n) => $n['config'], array_filter($nodes, fn ($n) => $n['type'] === 'action')));
+
+    return auRule($test, $trigger, $conditions, $actions, ['graph' => $graph, 'definition_version' => 2, 'cooldown_minutes' => 0, ...$extra]);
+}
+
+it('saves a flow graph, derives its actions and rejects broken flows', function () {
+    $graph = fn (array $nodes, array $edges) => ['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'position' => ['x' => 0, 'y' => 0]], ...$nodes], 'edges' => $edges];
+    $payload = ['name' => 'Smart reply', 'trigger' => 'keyword', 'conditions' => ['keywords' => ['price'], 'match' => 'contains']];
+    $nodes = [
+        ['id' => 'c1', 'type' => 'condition', 'config' => ['kind' => 'business_hours', 'days' => ['mon' => ['from' => '09:00', 'to' => '18:00']]], 'position' => ['x' => 0, 'y' => 150]],
+        ['id' => 'a1', 'type' => 'action', 'config' => ['type' => 'send_text', 'text' => 'We are open!'], 'position' => ['x' => -200, 'y' => 300]],
+        ['id' => 'w1', 'type' => 'wait', 'config' => ['minutes' => 30], 'position' => ['x' => 200, 'y' => 300]],
+        ['id' => 'a2', 'type' => 'action', 'config' => ['type' => 'create_task', 'title' => 'Call {{contact.name}}', 'assign_to' => 'chat_assignee', 'due_in_minutes' => 0, 'priority' => 'high'], 'position' => ['x' => 200, 'y' => 450]],
+    ];
+    $edges = [['from' => 'trigger', 'to' => 'c1'], ['from' => 'c1', 'to' => 'a1', 'port' => 'yes'], ['from' => 'c1', 'to' => 'w1', 'port' => 'no'], ['from' => 'w1', 'to' => 'a2']];
+
+    $res = $this->actingAs($this->owner, 'web')->postJson('/api/v1/automations', [...$payload, 'graph' => $graph($nodes, $edges)])->assertCreated()
+        ->assertJsonPath('data.definition_version', 2)
+        ->assertJsonPath('data.graph.edges.1.port', 'yes')
+        ->assertJsonPath('data.actions.0.text', 'We are open!')
+        ->assertJsonPath('data.actions.1.type', 'create_task')
+        ->assertJsonPath('data.graph.nodes.1.config.kind', 'business_hours');
+    $id = $res->json('data.id');
+    $this->getJson('/api/v1/automations')->assertJsonPath('meta.flow.conditions.opted_in', 'Customer opted in to WhatsApp messages');
+
+    // Loop, जुड़ा नहीं step, एक port से दो रास्ते, गलत condition, action settings
+    $post = fn (array $n, array $e) => $this->postJson('/api/v1/automations', [...$payload, 'graph' => $graph($n, $e)]);
+    $post($nodes, [...$edges, ['from' => 'a2', 'to' => 'c1']])->assertUnprocessable()->assertJsonValidationErrors('nodes.c1');
+    $post([...$nodes, ['id' => 'lost', 'type' => 'wait', 'config' => ['minutes' => 5]]], $edges)->assertUnprocessable()->assertJsonValidationErrors('nodes.lost');
+    $post($nodes, [...$edges, ['from' => 'c1', 'to' => 'a2', 'port' => 'yes']])->assertUnprocessable()->assertJsonValidationErrors('nodes.c1');
+    $post($nodes, [['from' => 'c1', 'to' => 'a1', 'port' => 'next'], ...$edges])->assertUnprocessable()->assertJsonValidationErrors('graph');
+    $bad = $nodes;
+    $bad[0]['config'] = ['kind' => 'message_contains', 'keywords' => []];
+    $post($bad, $edges)->assertUnprocessable()->assertJsonValidationErrors('nodes.c1.keywords');
+    $bad[1]['config'] = ['type' => 'send_text', 'text' => ''];
+    $bad[0]['config'] = ['kind' => 'opted_in'];
+    $post($bad, $edges)->assertUnprocessable()->assertJsonValidationErrors('actions.0.text');
+    $this->postJson('/api/v1/automations', [...$payload, 'trigger' => 'lead_created', 'conditions' => [], 'graph' => $graph(
+        [['id' => 'c1', 'type' => 'condition', 'config' => ['kind' => 'message_contains', 'keywords' => ['x']]], ['id' => 'a1', 'type' => 'action', 'config' => ['type' => 'create_task', 'title' => 'x', 'assign_to' => 'lead_owner', 'due_in_minutes' => 0]]],
+        [['from' => 'trigger', 'to' => 'c1'], ['from' => 'c1', 'to' => 'a1', 'port' => 'yes']],
+    )])->assertUnprocessable()->assertJsonValidationErrors('nodes.c1.kind');
+
+    // Simple form से save = फिर v1
+    $this->putJson("/api/v1/automations/{$id}", [...$payload, 'actions' => [['type' => 'send_text', 'text' => 'Hi']]])->assertOk()
+        ->assertJsonPath('data.definition_version', 1)->assertJsonPath('data.graph', null);
+});
+
+it('follows the yes / no branch of a condition', function () {
+    auFlow($this, 'keyword', ['keywords' => ['help'], 'match' => 'contains'], [
+        ['id' => 'c1', 'type' => 'condition', 'config' => ['kind' => 'message_contains', 'keywords' => ['urgent'], 'match' => 'contains']],
+        ['id' => 'yes', 'type' => 'action', 'config' => ['type' => 'send_text', 'text' => 'Calling you right away.']],
+        ['id' => 'no', 'type' => 'action', 'config' => ['type' => 'send_text', 'text' => 'We will reply soon.']],
+    ], [['from' => 'trigger', 'to' => 'c1'], ['from' => 'c1', 'to' => 'yes', 'port' => 'yes'], ['from' => 'c1', 'to' => 'no', 'port' => 'no']]);
+
+    auInbound($this, 'help, urgent!');
+    expect(auOutbound($this)->pluck('body')->all())->toBe(['Calling you right away.']);
+    $run = AutomationRun::withoutTenantScope()->latest('id')->first();
+    expect($run->status)->toBe('succeeded')
+        ->and($run->results[0])->toMatchArray(['type' => 'condition', 'node' => 'c1', 'status' => 'info', 'detail' => 'Message contains a keyword → Yes'])
+        ->and($run->results[1])->toMatchArray(['type' => 'send_text', 'node' => 'yes', 'status' => 'done']);
+
+    $this->travel(2)->hours();
+    auInbound($this, 'help with my order');
+    expect(auOutbound($this)->pluck('body')->all())->toBe(['Calling you right away.', 'We will reply soon.']);
+});
+
+it('pauses at a wait step and continues once, later, with the same policy guards', function () {
+    $flow = auFlow($this, 'keyword', ['keywords' => ['demo'], 'match' => 'contains'], [
+        ['id' => 'a1', 'type' => 'action', 'config' => ['type' => 'send_text', 'text' => 'Booking your demo.']],
+        ['id' => 'w1', 'type' => 'wait', 'config' => ['minutes' => 60]],
+        ['id' => 'a2', 'type' => 'action', 'config' => ['type' => 'create_task', 'title' => 'Confirm demo with {{contact.name}}', 'assign_to' => 'user', 'user_id' => $this->owner->ulid, 'due_in_minutes' => 0]],
+    ], [['from' => 'trigger', 'to' => 'a1'], ['from' => 'a1', 'to' => 'w1'], ['from' => 'w1', 'to' => 'a2']]);
+
+    auInbound($this, 'I want a demo');
+    $run = AutomationRun::withoutTenantScope()->where('automation_id', $flow->id)->sole();
+    expect($run->status)->toBe('waiting')->and($run->reason)->toBe('Waiting 1 hour before the next step.')
+        ->and(auOutbound($this))->toHaveCount(1)
+        ->and(Task::withoutTenantScope()->count())->toBe(0);
+
+    $this->artisan('automations:resume-waits')->assertSuccessful();
+    expect(Task::withoutTenantScope()->count())->toBe(0);   // अभी समय नहीं
+
+    $this->travel(61)->minutes();
+    $this->artisan('automations:resume-waits')->assertSuccessful();
+    $this->artisan('automations:resume-waits')->assertSuccessful();   // दोबारा चलाने पर दोहराव नहीं
+    $task = Task::withoutTenantScope()->sole();
+    expect($task->title)->toBe('Confirm demo with Ravi Kumar')->and($task->assigned_user_id)->toBe($this->owner->id);
+    $run->refresh();
+    expect($run->status)->toBe('succeeded')
+        ->and(collect($run->results)->pluck('status')->all())->toBe(['done', 'info', 'done']);
+
+    // Wait के दौरान customer ने STOP भेजा → आगे कुछ नहीं
+    $this->travel(2)->hours();
+    auInbound($this, 'another demo please');
+    auInbound($this, 'STOP');
+    $this->travel(61)->minutes();
+    $this->artisan('automations:resume-waits')->assertSuccessful();
+    expect(Task::withoutTenantScope()->count())->toBe(1);
+    $last = AutomationRun::withoutTenantScope()->where('automation_id', $flow->id)->latest('id')->first();
+    expect($last->status)->toBe('partial')->and($last->reason)->toContain('opted out');
+});

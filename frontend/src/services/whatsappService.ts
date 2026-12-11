@@ -36,6 +36,20 @@ export const whatsappService = {
     return data;
   },
 
+  /** Embedded Signup popup finished — backend exchanges the one-time code. */
+  async signup(input: {
+    code: string;
+    waba_id?: string;
+    phone_number_id?: string;
+  }): Promise<WhatsAppResult> {
+    await ensureCsrfCookie();
+    const { data } = await api.post<WhatsAppResult>(
+      "/whatsapp-accounts/signup",
+      input,
+    );
+    return data;
+  },
+
   async reconnect(id: number, accessToken: string): Promise<WhatsAppResult> {
     await ensureCsrfCookie();
     const { data } = await api.post<WhatsAppResult>(
